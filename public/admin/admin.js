@@ -172,7 +172,7 @@
   const field = (name, label, type, ac) => `<label class="adm-field"><span>${label}</span><input name="${name}" type="${type}" autocomplete="${ac}" required ${type === "password" && name === "password" ? 'minlength="8"' : ""}></label>`;
 
   // ---------- render: shell ----------
-  const VIEW_TITLES = { review: "Review CVs", cvs: "All CVs", dash: "Ask Imi AI", traffic: "Traffic", ideas: "Innovator Board", users: "Admin users" };
+  const VIEW_TITLES = { review: "Review CVs", cvs: "All CVs", traffic: "Traffic", ideas: "Innovator Board", users: "Admin users" };
   function shell(inner) {
     const n = S.data ? S.data.cvs.length : 0;
     const ni = S.data ? S.data.ideas.length : 0;
@@ -185,7 +185,7 @@
     <div class="adm-sbg" data-act="menu"></div>
     <aside class="adm-side">
       <div class="adm-sidehead"><a class="adm-brand" href="/"><span class="adm-av"><img src="/assets/avatar.jpg" alt=""></span><span>Admin</span></a><button class="adm-icon adm-sclose" data-act="menu" aria-label="Close menu">✕</button></div>
-      <div class="adm-navs">${nav("review", "🗂️", "Review CVs", todo)}${nav("dash", "✨", "Ask Imi AI")}${nav("traffic", "📈", "Traffic")}${nav("ideas", "💡", "Innovator Board", ni)}${nav("users", "👥", "Admin users", S.users ? S.users.length : null)}</div>
+      <div class="adm-navs">${nav("review", "🗂️", "Review CVs", todo)}${nav("traffic", "📈", "Traffic")}${nav("ideas", "💡", "Innovator Board", ni)}${nav("users", "👥", "Admin users", S.users ? S.users.length : null)}</div>
       <div class="adm-me"><span class="adm-mav" style="--h:${hue(S.user.email)}">${esc(initials(S.user.name))}</span><div><b>${esc(S.user.name)}</b><small>${esc(S.user.email)}</small></div></div>
       <button class="adm-btn ghost sm" data-act="logout">Sign out</button>
     </aside>
@@ -287,23 +287,6 @@
   }
 
   // ---------- dashboard ----------
-  function dashView() {
-    const all = allRecs();
-    const pending = all.filter((r) => !r.analysed).length;
-    const note = S.analysing
-      ? `<div class="imi-note">🤖 Reading CVs… ${S.analysing.done} of ${S.analysing.total} done</div>`
-      : pending
-        ? `<div class="imi-note">📄 ${pending} CV${pending > 1 ? "s are" : " is"} not analysed yet, so Imi can’t see what’s inside ${pending > 1 ? "them" : "it"}. <button class="adm-link" data-act="analyse">Analyse now</button></div>`
-        : "";
-    return `
-    ${topbar("Ask Imi AI", "Your AI hiring analyst — ask anything about your CVs, ideas and website traffic.")}
-    <section class="imi-page">
-      ${note}
-      <div class="ai-msgs" id="aiMsgsInline"></div>
-      <form class="ai-form" id="aiFormInline"><textarea id="aiInInline" rows="1" placeholder="Ask Imi about candidates, ideas or traffic…"></textarea><button class="ai-send" type="submit" aria-label="Send">➤</button></form>
-    </section>`;
-  }
-
   const ring = (v, size = 46) => `<span class="adm-ring" style="--v:${v};--s:${size}px;--c:${v >= 75 ? "var(--good)" : v >= 50 ? "var(--c0)" : v >= 30 ? "var(--warn)" : "var(--bad)"}"><b>${v}</b></span>`;
   const sbar = (l, v, c) => `<div class="adm-sbar"><span>${l}</span><span class="t"><i style="width:${v * 10}%;--c:${c}"></i></span><b>${v}</b></div>`;
 
@@ -461,111 +444,6 @@
   async function loadUsers() {
     try { S.users = (await api("/api/admin/users")).users.sort((a, b) => a.created - b.created); } catch (e) { toast(e.message, "bad"); S.users = []; }
     render();
-  }
-
-
-  // ---------- Claude assistant ----------
-  const AI = { open: false, msgs: [], busy: false };
-  const SUGGEST = [
-    "Who are the top 5 candidates for the Product role, and why?",
-    "Who has DCB, VAS or telecom experience?",
-    "Summarise the CVs received this week",
-    "Compare my shortlisted candidates in a table",
-    "Which candidates are strong in both UX and business?",
-    "How is my website traffic doing?",
-  ];
-  function md(src) {
-    const cvChip = (id, name) => `<button class="ai-cv" data-cv="${esc(id)}">👤 ${esc(name)}</button>`;
-    let t = esc(src);
-    t = t.replace(/\[\[cv:([^|\]]+)\|([^\]]+)\]\]/g, (_, id, n) => cvChip(id, n));
-    const inline = (x) => x.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1<i>$2</i>");
-    const lines = t.split("\n");
-    let out = "", list = null, table = [];
-    const flushList = () => { if (list) { out += `</${list}>`; list = null; } };
-    const flushTable = () => {
-      if (!table.length) return;
-      const cells = (r) => r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
-      const body = table.map(cells).filter((cs) => !cs.every((c) => /^:?-{2,}:?$/.test(c)));
-      out += `<div class="ai-tw"><table>${body.map((cs, i) => `<tr>${cs.map((c) => (i ? `<td>${inline(c)}</td>` : `<th>${inline(c)}</th>`)).join("")}</tr>`).join("")}</table></div>`;
-      table = [];
-    };
-    for (const raw of lines) {
-      const l = raw.trimEnd();
-      if (/^\s*\|.*\|\s*$/.test(l)) { flushList(); table.push(l); continue; }
-      flushTable();
-      let m;
-      if ((m = l.match(/^\s*#{1,4}\s+(.*)/))) { flushList(); out += `<h4>${inline(m[1])}</h4>`; }
-      else if ((m = l.match(/^\s*[-•*]\s+(.*)/))) { if (list !== "ul") { flushList(); out += "<ul>"; list = "ul"; } out += `<li>${inline(m[1])}</li>`; }
-      else if ((m = l.match(/^\s*\d+[.)]\s+(.*)/))) { if (list !== "ol") { flushList(); out += "<ol>"; list = "ol"; } out += `<li>${inline(m[1])}</li>`; }
-      else if (!l.trim()) { flushList(); }
-      else { flushList(); out += `<p>${inline(l)}</p>`; }
-    }
-    flushList(); flushTable();
-    return out;
-  }
-  let aiEl, aiFab;
-  function aiMount() {
-    if (aiEl) return;
-    aiFab = document.createElement("button");
-    aiFab.className = "ai-fab";
-    aiFab.innerHTML = '<span class="ai-spark">✨</span><b>Ask Imi</b>';
-    aiFab.onclick = () => aiToggle(true);
-    aiEl = document.createElement("div");
-    aiEl.className = "ai-panel adm";
-    aiEl.innerHTML = `<div class="ai-bg" data-ai="close"></div><div class="ai-box">
-      <header><span class="ai-logo">I</span><div><b>Imi</b><small>Your AI hiring analyst</small></div><button class="adm-icon" data-ai="clear" title="New chat">↺</button><button class="adm-icon" data-ai="close" aria-label="Close">✕</button></header>
-      <div class="ai-msgs" id="aiMsgs"></div>
-      <form class="ai-form" id="aiForm"><textarea id="aiIn" rows="1" placeholder="Ask Imi about candidates, ideas or traffic…"></textarea><button class="ai-send" type="submit" aria-label="Send">➤</button></form>
-    </div>`;
-    document.body.appendChild(aiFab);
-    document.body.appendChild(aiEl);
-    aiEl.addEventListener("click", (e) => {
-      const a = e.target.closest("[data-ai]");
-      if (a) { if (a.dataset.ai === "close") aiToggle(false); if (a.dataset.ai === "clear") { AI.msgs = []; aiDraw(); } if (a.dataset.ai === "ask") aiAsk(a.dataset.q); return; }
-      const c = e.target.closest("[data-cv]");
-      if (c && S.data && S.data.cvs.some((x) => x.id === c.dataset.cv)) { if (innerWidth < 900) aiToggle(false); S.open = c.dataset.cv; render(); }
-    });
-    const inp = aiEl.querySelector("#aiIn");
-    inp.addEventListener("input", () => { inp.style.height = "auto"; inp.style.height = Math.min(140, inp.scrollHeight) + "px"; });
-    inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); aiEl.querySelector("#aiForm").requestSubmit(); } });
-    aiEl.querySelector("#aiForm").addEventListener("submit", (e) => { e.preventDefault(); const q = inp.value.trim(); if (q) { inp.value = ""; inp.style.height = "auto"; aiAsk(q); } });
-    aiDraw();
-  }
-  function aiToggle(open) {
-    AI.open = open;
-    aiEl.classList.toggle("open", open);
-    aiFab.classList.toggle("hide", open);
-    if (open) setTimeout(() => aiEl.querySelector("#aiIn").focus(), 250);
-  }
-  function aiDraw() {
-    const html = !AI.msgs.length
-      ? `<div class="ai-hello"><div class="ai-orb">I</div><h3>Hi ${esc(S.user ? S.user.name.split(" ")[0] : "")}, I’m Imi 👋</h3><p>I can rank candidates, compare people, find skills and summarise your website traffic. What do you want to know?</p><div class="ai-sugs">${SUGGEST.map((q) => `<button data-ai="ask" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div></div>`
-      : AI.msgs.map((m) => (m.role === "user" ? `<div class="ai-m me">${esc(m.content)}</div>` : `<div class="ai-m bot"><span class="ai-who">Imi</span>${m.content ? md(m.content) : '<span class="ai-dots"><i></i><i></i><i></i></span>'}${m.err ? `<p class="ai-err">${esc(m.err)}</p>` : ""}</div>`)).join("");
-    for (const box of [aiEl && aiEl.querySelector("#aiMsgs"), document.getElementById("aiMsgsInline")]) {
-      if (!box) continue;
-      box.innerHTML = html;
-      box.scrollTop = box.scrollHeight;
-    }
-  }
-  async function aiAsk(q) {
-    if (AI.busy) return;
-    aiMount();
-    if (S.view !== "dash") aiToggle(true);
-    AI.msgs.push({ role: "user", content: q });
-    const bot = { role: "assistant", content: "" };
-    AI.msgs.push(bot);
-    AI.busy = true;
-    aiDraw();
-    try {
-      const r = await fetch("/api/admin/assistant", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: AI.msgs.filter((m) => m !== bot && !m.err).map((m) => ({ role: m.role, content: m.content })) }) });
-      if (!r.ok || !r.body) { const j = await r.json().catch(() => ({})); throw new Error(j.error || `Request failed (${r.status})`); }
-      const rd = r.body.getReader(), dec = new TextDecoder();
-      let last = 0;
-      for (;;) { const { done, value } = await rd.read(); if (done) break; bot.content += dec.decode(value, { stream: true }); if (Date.now() - last > 60) { aiDraw(); last = Date.now(); } }
-      if (!bot.content.trim()) throw new Error("No answer came back — try again.");
-    } catch (e) { bot.err = e.message; }
-    AI.busy = false;
-    aiDraw();
   }
 
 
@@ -739,17 +617,14 @@
   function render() {
     const y = window.scrollY;
     if (S.loading) { root.innerHTML = `<div class="adm-boot"><span class="adm-spin"></span> Loading…</div>`; return; }
-    if (!S.user) { root.className = "adm"; root.innerHTML = authView(); if (aiFab) { aiFab.classList.add("hide"); aiToggle(false); } return; }
+    if (!S.user) { root.className = "adm"; root.innerHTML = authView(); return; }
     root.className = root.className.includes("menu-open") ? "adm in menu-open" : "adm in";
-    aiMount(); aiFab.classList.toggle("hide", AI.open || S.view === "dash");
-    if (S.view === "dash" && AI.open) aiToggle(false);
     if (!S.data) { root.innerHTML = shell(`<div class="adm-boot"><span class="adm-spin"></span> Loading CVs and ideas…</div>`); return; }
-    const v = S.view === "review" ? reviewView() : S.view === "cvs" ? cvsView() : S.view === "ideas" ? ideasView() : S.view === "users" ? usersView() : S.view === "traffic" ? trafficView() : dashView();
+    const v = S.view === "review" ? reviewView() : S.view === "cvs" ? cvsView() : S.view === "ideas" ? ideasView() : S.view === "users" ? usersView() : S.view === "traffic" ? trafficView() : reviewView();
     const fq = document.activeElement && document.activeElement.id;
     const selStart = document.activeElement && document.activeElement.selectionStart;
     root.innerHTML = shell(v);
     if (S.view === "review" && S.rMode === "slides") mountPdf();
-    if (S.view === "dash") aiDraw();
     document.body.classList.toggle("adm-lock", !!S.open);
     if (fq === "fq" || fq === "iq") { const el = $("#" + fq); if (el) { el.focus(); try { el.setSelectionRange(selStart, selStart); } catch {} } }
     window.scrollTo(0, y);
@@ -917,8 +792,6 @@
   function toggleIn(arr, v) { const i = arr.indexOf(v); if (i >= 0) arr.splice(i, 1); else arr.push(v); }
 
   root.addEventListener("click", async (e) => {
-    const aiq = e.target.closest("[data-ai=ask]");
-    if (aiq) { aiAsk(aiq.dataset.q); return; }
     const cvc = e.target.closest("[data-cv]");
     if (cvc && S.data && S.data.cvs.some((x) => x.id === cvc.dataset.cv)) { S.open = cvc.dataset.cv; render(); return; }
     const stop = e.target.closest("[data-stop]");
@@ -951,7 +824,6 @@
         if (v === "xlsx") saveFile(`Traffic-${day()}.xlsx`, xlsx([{ name: "Visits", rows }, { name: "Per day", rows: daily }]));
         else saveFile(`Traffic-${day()}.csv`, new Blob([toCsv(rows)], { type: "text/csv;charset=utf-8" }));
         break; }
-      case "aiask": aiAsk(v); break;
       case "togglef": S.showFilters = !S.showFilters; render(); break;
       case "tf": if (k === "ind") { S.ideaQ = v; render(); break; } toggleIn(S.f[k], v); if (el.dataset.go && S.view === "dash") toast(`Filter: ${v}`); render(); break;
       case "dp": S.f.dp = S.f.dp === v ? "" : v; render(); break;
@@ -972,7 +844,6 @@
 
   root.addEventListener("input", (e) => {
     const t = e.target;
-    if (t.id === "aiInInline") { t.style.height = "auto"; t.style.height = Math.min(160, t.scrollHeight) + "px"; return; }
     if (t.id === "fq") { S.f.q = t.value; clearTimeout(t._d); t._d = setTimeout(render, 180); }
     if (t.id === "iq") { S.ideaQ = t.value; clearTimeout(t._d); t._d = setTimeout(render, 180); }
     if (t.dataset.act === "range") { S.f[t.dataset.k] = Number(t.value); const b = t.parentElement.querySelector("b"); if (b) b.textContent = t.value === "0" ? "any" : `≥ ${t.value}`; clearTimeout(t._d); t._d = setTimeout(render, 250); }
@@ -988,7 +859,6 @@
     const form = e.target;
     const fd = Object.fromEntries(new FormData(form).entries());
     const btn = form.querySelector('button[type="submit"]');
-    if (form.id === "aiFormInline") { const t = $("#aiInInline"); const q = t.value.trim(); if (q) { t.value = ""; t.style.height = "auto"; aiAsk(q); } return; }
     if (form.id === "authForm") {
       const err = $("#authErr");
       err.textContent = "";
@@ -1023,7 +893,6 @@
     }
   });
 
-  root.addEventListener("keydown", (e) => { if (e.target.id === "aiInInline" && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#aiFormInline").requestSubmit(); } });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { if (S.open) { S.open = null; render(); } root.classList.remove("menu-open"); return; }
     if (S.view !== "review" || S.rMode !== "slides" || S.open || !S.user || /input|textarea|select/i.test((e.target.tagName || ""))) return;
