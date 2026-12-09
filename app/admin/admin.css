@@ -623,3 +623,18 @@ html[data-theme=light] .adm{--ok:#16a34a;--wt:#b88a00;--no:#dc2626}
 }
 @media (max-width:360px){.rv-bar .rv-act{width:52px!important;height:52px!important}.rv-bar{gap:6px!important}}
 @keyframes rvBarC{from{opacity:0;transform:translate(-50%,30px)}to{opacity:1;transform:translate(-50%,0)}}
+
+/* ===== footer capsule: futuristic gaming palette (dark purple / lavender / blue neon) ===== */
+@media (max-width:900px){
+  .rv-bar{background:linear-gradient(135deg,rgba(30,14,60,.92),rgba(14,10,40,.92))!important;border:1px solid rgba(167,139,250,.45)!important;box-shadow:0 0 0 1px rgba(99,102,241,.25),0 0 24px rgba(139,92,246,.45),0 18px 40px rgba(0,0,0,.55)!important;backdrop-filter:blur(18px)}
+  .rv-bar::before{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1px;background:linear-gradient(90deg,#22d3ee,#a78bfa,#6366f1,#22d3ee);background-size:300% 100%;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:neonRun 4s linear infinite;pointer-events:none}
+  .rv-bar .rv-act.a-shortlist{background:linear-gradient(135deg,#38bdf8 0%,#2563eb 60%,#1e3a8a 100%)!important;color:#fff!important;box-shadow:0 0 18px rgba(56,189,248,.75),inset 0 1px 0 rgba(255,255,255,.55)!important}
+  .rv-bar .rv-act.a-waiting{background:linear-gradient(135deg,#e9d5ff 0%,#a78bfa 45%,#7c3aed 100%)!important;color:#1e0b3a!important;box-shadow:0 0 18px rgba(167,139,250,.8),inset 0 1px 0 rgba(255,255,255,.6)!important}
+  .rv-bar .rv-act.a-reject{background:linear-gradient(135deg,#c084fc 0%,#7e22ce 50%,#3b0764 100%)!important;color:#fff!important;box-shadow:0 0 18px rgba(192,132,252,.7),inset 0 1px 0 rgba(255,255,255,.45)!important}
+  .rv-bar .rv-act{border:1px solid rgba(255,255,255,.35)!important}
+  .rv-bar .rv-act .ic{text-shadow:0 0 12px rgba(255,255,255,.8)}
+  .rv-bar .rv-act.on{outline:2px solid #22d3ee!important;outline-offset:3px}
+  .rv-bar .rv-arrow{background:rgba(99,102,241,.18)!important;border:1px solid rgba(167,139,250,.5)!important;color:#c4b5fd!important;box-shadow:0 0 10px rgba(139,92,246,.35)}
+  .rv-bar .rv-arrow:disabled{opacity:.35}
+}
+@keyframes neonRun{to{background-position:300% 0}}
