@@ -611,3 +611,15 @@ html[data-theme=light] .adm{--ok:#16a34a;--wt:#b88a00;--no:#dc2626}
   .rv-row .rv-q .ic{font-size:16px}
   .rv-quick{gap:5px}
 }
+
+/* ===== mobile footer bar: centered capsule, buttons close together ===== */
+@media (max-width:900px){
+  .rv-bar{left:50%!important;right:auto!important;transform:translateX(-50%);width:auto!important;max-width:calc(100vw - 20px);justify-content:center!important;gap:8px!important;padding:8px 10px!important;border-radius:999px!important;animation:rvBarC .5s cubic-bezier(.2,.8,.2,1) both}
+  .rv-bar .rv-act{width:58px!important;height:58px!important;margin:0!important;border-radius:999px!important}
+  .rv-bar .rv-act .ic{font-size:26px}
+  .rv-bar .rv-arrow{width:40px!important;height:40px!important;flex:0 0 40px!important;border-radius:999px!important}
+  .rv-bar .rv-arrow:first-child{margin-right:2px}
+  .rv-bar .rv-arrow:last-child{margin-left:2px}
+}
+@media (max-width:360px){.rv-bar .rv-act{width:52px!important;height:52px!important}.rv-bar{gap:6px!important}}
+@keyframes rvBarC{from{opacity:0;transform:translate(-50%,30px)}to{opacity:1;transform:translate(-50%,0)}}
