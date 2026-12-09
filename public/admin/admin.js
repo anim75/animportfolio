@@ -37,7 +37,7 @@
 
   // ---------- constants ----------
   const STATUSES = [
-    ["new", "New", "🆕"], ["shortlist", "Shortlisted", "⭐"], ["maybe", "Maybe", "🤔"],
+    ["new", "New", "🆕"], ["shortlist", "Shortlisted", "⭐"], ["maybe", "Waiting", "⏳"],
     ["interview", "Interview", "📞"], ["hired", "Hired", "🎉"], ["rejected", "Not a fit", "✕"],
   ];
   const STATUS_LABEL = Object.fromEntries(STATUSES.map(([k, l, i]) => [k, `${i} ${l}`]));
@@ -51,7 +51,7 @@
 
   // ---------- state ----------
   const S = {
-    user: null, loading: true, data: null, view: "cvs", authTab: "login",
+    user: null, loading: true, data: null, view: "review", authTab: "login", rRole: "all", rBucket: "new", rIdx: 0, rMode: "slides", anim: true, slideDir: "",
     f: { q: "", role: [], pos: [], exp: [], dp: "", edu: [], loc: [], gender: [], age: [], status: [], minUx: 0, minTech: 0, minBiz: 0 },
     sort: "new", layout: "table", open: null, analysing: null, ideaQ: "", showFilters: false,
   };
@@ -172,18 +172,24 @@
   const field = (name, label, type, ac) => `<label class="adm-field"><span>${label}</span><input name="${name}" type="${type}" autocomplete="${ac}" required ${type === "password" && name === "password" ? 'minlength="8"' : ""}></label>`;
 
   // ---------- render: shell ----------
+  const VIEW_TITLES = { review: "Review CVs", cvs: "All CVs", dash: "Dashboard", traffic: "Traffic", ideas: "Innovator Board", users: "Admin users" };
   function shell(inner) {
     const n = S.data ? S.data.cvs.length : 0;
     const ni = S.data ? S.data.ideas.length : 0;
+    const todo = S.data ? allRecs().filter((r) => bucketOf(r) === "new").length : null;
     const nav = (k, ic, l, c) => `<button class="adm-nav ${S.view === k ? "on" : ""}" data-act="view" data-v="${k}"><span>${ic}</span><b>${l}</b>${c != null ? `<em>${c}</em>` : ""}</button>`;
+    const enter = S.anim ? " enter" : "";
+    S.anim = false;
     return `
+    <div class="adm-mbar"><button class="adm-burger" data-act="menu" aria-label="Open menu"><i></i><i></i><i></i></button><b>${VIEW_TITLES[S.view] || "Admin"}</b><button class="adm-icon" data-act="theme" title="Switch theme">◐</button></div>
+    <div class="adm-sbg" data-act="menu"></div>
     <aside class="adm-side">
-      <a class="adm-brand" href="/"><span class="adm-av"><img src="/assets/avatar.jpg" alt=""></span><span>Admin</span></a>
-      <div class="adm-navs">${nav("cvs", "📄", "All CVs", n)}${nav("dash", "📊", "Dashboard")}${nav("traffic", "📈", "Traffic")}${nav("ideas", "💡", "Innovator Board", ni)}${nav("users", "👥", "Admin users", S.users ? S.users.length : null)}</div>
+      <div class="adm-sidehead"><a class="adm-brand" href="/"><span class="adm-av"><img src="/assets/avatar.jpg" alt=""></span><span>Admin</span></a><button class="adm-icon adm-sclose" data-act="menu" aria-label="Close menu">✕</button></div>
+      <div class="adm-navs">${nav("review", "🗂️", "Review CVs", todo)}${nav("cvs", "📄", "All CVs", n)}${nav("dash", "📊", "Dashboard")}${nav("traffic", "📈", "Traffic")}${nav("ideas", "💡", "Innovator Board", ni)}${nav("users", "👥", "Admin users", S.users ? S.users.length : null)}</div>
       <div class="adm-me"><span class="adm-mav" style="--h:${hue(S.user.email)}">${esc(initials(S.user.name))}</span><div><b>${esc(S.user.name)}</b><small>${esc(S.user.email)}</small></div></div>
       <button class="adm-btn ghost sm" data-act="logout">Sign out</button>
     </aside>
-    <main class="adm-main">${inner}</main>
+    <main class="adm-main${enter}">${inner}</main>
     ${S.open ? drawer() : ""}`;
   }
 
@@ -370,8 +376,8 @@
       <footer>
         <span class="adm-status s-${r.status}">${STATUS_LABEL[r.status]}</span>${r.star ? `<span class="adm-stars">${"★".repeat(r.star)}</span>` : ""}
         <span class="sp"></span>
-        <a class="adm-btn ghost xs" href="/api/admin/cv?id=${r.id}" target="_blank" rel="noopener" data-stop="1">📄 CV</a>
-        <a class="adm-btn ghost xs" href="tel:${esc(r.phone)}" data-stop="1">📞</a>
+        <a class="adm-btn ghost tiny" href="/api/admin/cv?id=${r.id}" target="_blank" rel="noopener" data-stop="1">📄 CV</a>
+        <a class="adm-btn ghost tiny" href="tel:${esc(r.phone)}" data-stop="1">📞</a>
       </footer>
     </article>`;
   }
@@ -389,7 +395,7 @@
       <td>${r.analysed && r.loc !== "Unknown" ? esc(r.loc) : dash}</td>
       <td>${r.analysed ? ring(r.fit, 34) : dash}</td>
       <td><span class="adm-status s-${r.status}">${STATUS_LABEL[r.status]}</span></td>
-      <td><div class="adm-cvbtns"><a class="adm-btn pri xs" href="/api/admin/cv?id=${r.id}" target="_blank" rel="noopener" data-stop="1">Open</a><a class="adm-btn ghost xs" href="/api/admin/cv?id=${r.id}&download=1" data-stop="1">⬇</a></div></td></tr>`).join("")}
+      <td><div class="adm-cvbtns"><a class="adm-btn pri tiny" href="/api/admin/cv?id=${r.id}" target="_blank" rel="noopener" data-stop="1">Open</a><a class="adm-btn ghost tiny" href="/api/admin/cv?id=${r.id}&download=1" data-stop="1">⬇</a></div></td></tr>`).join("")}
     </tbody></table></div>`;
   }
 
@@ -492,6 +498,125 @@
     render();
   }
 
+  // ---------- review (slide by slide) ----------
+  const BUCKETS = [["new", "To review", "📥"], ["shortlist", "Shortlisted", "⭐"], ["waiting", "Waiting", "⏳"], ["reject", "Rejected", "✕"]];
+  const bucketOf = (r) => (r.status === "rejected" ? "reject" : r.status === "maybe" ? "waiting" : ["shortlist", "interview", "hired"].includes(r.status) ? "shortlist" : "new");
+  const BUCKET_STATUS = { new: "new", shortlist: "shortlist", waiting: "maybe", reject: "rejected" };
+  const roleMatch = (r) => S.rRole === "all" || r.role === S.rRole;
+  function reviewList() {
+    return allRecs().filter(roleMatch).filter((r) => bucketOf(r) === S.rBucket).sort((a, b) => b.ts - a.ts);
+  }
+  function reviewView() {
+    const all = allRecs();
+    const inRole = all.filter(roleMatch);
+    const list = reviewList();
+    if (S.rIdx >= list.length) S.rIdx = Math.max(0, list.length - 1);
+    const r = list[S.rIdx];
+    const bcount = (k) => inRole.filter((x) => bucketOf(x) === k).length;
+    const rcount = (k) => (k === "all" ? all.length : all.filter((x) => x.role === k).length);
+    const buckets = `<div class="rv-buckets">${BUCKETS.map(([k, l, i]) => `<button class="rv-bk bk-${k} ${S.rBucket === k ? "on" : ""}" data-act="rvbucket" data-v="${k}"><span>${i}</span>${l}<em>${bcount(k)}</em></button>`).join("")}</div>`;
+    const roles = `<div class="rv-roles">${[["all", "All roles"], ["Product", "Product"], ["DCB & VAS Business", "DCB & VAS Business"]].map(([k, l]) => `<button class="${S.rRole === k ? "on" : ""}" data-act="rvrole" data-v="${esc(k)}">${l}<em>${rcount(k)}</em></button>`).join("")}</div>`;
+    const tools = `<div class="rv-tools"><div class="adm-seg"><button class="${S.rMode === "slides" ? "on" : ""}" data-act="rvmode" data-v="slides">🖼 Slides</button><button class="${S.rMode === "list" ? "on" : ""}" data-act="rvmode" data-v="list">☰ List</button></div>
+      <button class="adm-btn ghost sm" data-act="rvzip" ${list.length ? "" : "disabled"}>⬇ Download all PDFs (${list.length})</button></div>`;
+    const bname = BUCKETS.find((b) => b[0] === S.rBucket)[1];
+    const head = `<header class="adm-top rv-top"><div><h1>Review CVs</h1><p>Go through CVs one by one and sort them.</p></div>${buckets}</header>${roles}${tools}`;
+    if (!list.length) {
+      return `${head}<div class="adm-card rv-empty"><div class="rv-emo">${S.rBucket === "new" ? "🎉" : "📭"}</div><h3>${S.rBucket === "new" ? "All caught up!" : `No CVs in ${bname}`}</h3><p>${S.rBucket === "new" ? "Every CV in this tab has been sorted." : "CVs you move here will show up in this list."}</p></div>`;
+    }
+    if (S.rMode === "list") {
+      return `${head}<div class="rv-list">${list.map((x, i) => `<button class="rv-row" data-act="rvgo" data-v="${i}" style="--d:${Math.min(i, 12) * 30}ms"><span class="adm-mav" style="--h:${hue(x.name)}">${esc(initials(x.name))}</span><span class="nm"><b>${esc(x.name)}</b><small>${esc(x.role)} · ${fmtDT(x.ts)}</small></span>${x.analysed ? ring(x.fit, 34) : ""}<a class="adm-btn ghost tiny" href="/api/admin/cv?id=${x.id}&download=1" data-stop="1">⬇</a></button>`).join("")}</div>`;
+    }
+    const st = bucketOf(r);
+    const act = (k, i, l) => `<button class="rv-act a-${k} ${st === k ? "on" : ""}" data-act="rvset" data-v="${k}" data-id="${r.id}"><span>${i}</span><b>${l}</b></button>`;
+    const actions = `${act("shortlist", "⭐", "Shortlist")}${act("waiting", "⏳", "Waiting")}${act("reject", "✕", "Reject")}${st !== "new" ? act("new", "↩", "To review") : ""}`;
+    const info = r.analysed ? `<div class="rv-ai"><div class="rv-chips"><span>🎯 ${esc(r.pos)}</span><span>⏳ ${r.exp ?? "?"} yrs</span>${r.loc !== "Unknown" ? `<span>📍 ${esc(r.loc)}</span>` : ""}${r.dp ? "<span>💻 Digital product</span>" : ""}${r.bsc ? "<span>🎓 BSc</span>" : ""}</div>${r.summary ? `<p>${esc(r.summary)}</p>` : ""}</div>` : "";
+    return `${head}
+    <div class="rv-wrap">
+      <div class="rv-stage">
+        <div class="rv-nav"><button class="rv-arrow" data-act="rvprev" ${S.rIdx ? "" : "disabled"} aria-label="Previous CV">‹</button><span class="rv-count"><b>${S.rIdx + 1}</b> / ${list.length}</span><button class="rv-arrow" data-act="rvnext" ${S.rIdx < list.length - 1 ? "" : "disabled"} aria-label="Next CV">›</button></div>
+        <div class="rv-doc ${S.slideDir}" id="rvDoc" data-id="${r.id}"><div class="rv-loading"><span class="adm-spin"></span> Opening CV…</div></div>
+      </div>
+      <aside class="rv-side">
+        <div class="rv-who"><span class="adm-mav lg" style="--h:${hue(r.name)}">${esc(initials(r.name))}</span><div class="nm"><b>${esc(r.name)}</b><small>${fmtDT(r.ts)}</small></div>${r.analysed ? ring(r.fit, 48) : ""}</div>
+        <div class="rv-meta"><span class="adm-role ${r.role === "Product" ? "" : "biz"}">${esc(r.role)}</span><a href="tel:${esc(r.phone)}">📞 ${esc(r.phone)}</a></div>
+        ${info}
+        <div class="rv-acts">${actions}</div>
+        <div class="rv-links"><a class="adm-btn ghost tiny" href="/api/admin/cv?id=${r.id}" target="_blank" rel="noopener">↗ Open PDF</a><a class="adm-btn ghost tiny" href="/api/admin/cv?id=${r.id}&download=1">⬇ Download</a><button class="adm-btn ghost tiny" data-act="open" data-id="${r.id}">ℹ Details</button></div>
+        <p class="rv-keys">Keyboard: ← → to move · S shortlist · W waiting · R reject</p>
+      </aside>
+    </div>
+    <div class="rv-bar"><button class="rv-arrow" data-act="rvprev" ${S.rIdx ? "" : "disabled"} aria-label="Previous CV">‹</button>${act("shortlist", "⭐", "Shortlist")}${act("waiting", "⏳", "Wait")}${act("reject", "✕", "Reject")}<button class="rv-arrow" data-act="rvnext" ${S.rIdx < list.length - 1 ? "" : "disabled"} aria-label="Next CV">›</button></div>`;
+  }
+
+  // PDF pages rendered with pdf.js (works on phones, where PDFs in frames often fail)
+  let pdfjsP;
+  const pdfjs = () => (pdfjsP ||= import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs").then((m) => { m.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs"; return m; }));
+  const pdfBytes = new Map();
+  const pdfNodes = new Map();
+  const getBytes = (id) => { if (!pdfBytes.has(id)) { const p = fetch(`/api/admin/cv?id=${id}`, { credentials: "same-origin" }).then((r) => { if (!r.ok) throw new Error("PDF not found"); return r.arrayBuffer(); }); p.catch(() => pdfBytes.delete(id)); pdfBytes.set(id, p); if (pdfBytes.size > 8) pdfBytes.delete(pdfBytes.keys().next().value); } return pdfBytes.get(id); };
+  async function mountPdf() {
+    const box = $("#rvDoc");
+    if (!box) return;
+    const id = box.dataset.id;
+    const w = Math.round(box.clientWidth);
+    const key = `${id}@${w}`;
+    const cached = pdfNodes.get(key);
+    if (cached) { box.innerHTML = ""; box.appendChild(cached); return; }
+    try {
+      const [lib, buf] = await Promise.all([pdfjs(), getBytes(id)]);
+      const doc = await lib.getDocument({ data: buf.slice(0) }).promise;
+      const node = document.createElement("div");
+      node.className = "rv-pages";
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      for (let n = 1; n <= Math.min(doc.numPages, 8); n++) {
+        const page = await doc.getPage(n);
+        const base = page.getViewport({ scale: 1 });
+        const vp = page.getViewport({ scale: ((w - 2) / base.width) * dpr });
+        const c = document.createElement("canvas");
+        c.width = vp.width; c.height = vp.height;
+        await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+        node.appendChild(c);
+        if (n === 1) { const live = $("#rvDoc"); if (live && live.dataset.id === id) { live.innerHTML = ""; live.appendChild(node); } }
+      }
+      if (doc.numPages > 8) { const more = document.createElement("a"); more.className = "rv-more"; more.href = `/api/admin/cv?id=${id}`; more.target = "_blank"; more.textContent = `+ ${doc.numPages - 8} more pages — open full PDF`; node.appendChild(more); }
+      pdfNodes.set(key, node);
+      if (pdfNodes.size > 6) pdfNodes.delete(pdfNodes.keys().next().value);
+    } catch (e) {
+      const live = $("#rvDoc");
+      if (live && live.dataset.id === id) live.innerHTML = `<iframe src="/api/admin/cv?id=${id}#view=FitH" title="CV"></iframe>`;
+    }
+    // warm up the next CV
+    const list = reviewList();
+    const nx = list[S.rIdx + 1];
+    if (nx) getBytes(nx.id).catch(() => {});
+  }
+
+  function rvGo(i, dir) {
+    const list = reviewList();
+    if (i < 0 || i >= list.length) return;
+    S.rIdx = i;
+    S.slideDir = dir || "";
+    render();
+    S.slideDir = "";
+  }
+  async function rvSet(id, bucket) {
+    const c = S.data.cvs.find((x) => x.id === id);
+    if (!c) return;
+    const prev = c.review;
+    const rv = c.review || {};
+    const status = BUCKET_STATUS[bucket];
+    c.review = { ...rv, status, ts: Date.now(), by: S.user.name };
+    const lbl = BUCKETS.find((b) => b[0] === bucket);
+    S.slideDir = "out";
+    render();
+    S.slideDir = "";
+    toast(`${lbl[2]} ${c.name} → ${lbl[1]}`);
+    try {
+      const res = await api("/api/admin/review", { method: "POST", body: { id, status, star: rv.star || 0, note: rv.note || "", ov: rv.ov || {} } });
+      c.review = res.review;
+    } catch (e) { c.review = prev; toast(e.message, "bad"); render(); }
+  }
+
   // ---------- traffic ----------
   const dhakaDay = (ts) => new Date(ts).toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" });
   const pageName = (p) => ({ "/": "Home (portfolio)", "/drop-cv": "Drop CV" })[p] || p;
@@ -545,10 +670,11 @@
     if (!S.user) { root.className = "adm"; root.innerHTML = authView(); return; }
     root.className = "adm in";
     if (!S.data) { root.innerHTML = shell(`<div class="adm-boot"><span class="adm-spin"></span> Loading CVs and ideas…</div>`); return; }
-    const v = S.view === "cvs" ? cvsView() : S.view === "ideas" ? ideasView() : S.view === "users" ? usersView() : S.view === "traffic" ? trafficView() : dashView();
+    const v = S.view === "review" ? reviewView() : S.view === "cvs" ? cvsView() : S.view === "ideas" ? ideasView() : S.view === "users" ? usersView() : S.view === "traffic" ? trafficView() : dashView();
     const fq = document.activeElement && document.activeElement.id;
     const selStart = document.activeElement && document.activeElement.selectionStart;
     root.innerHTML = shell(v);
+    if (S.view === "review" && S.rMode === "slides") mountPdf();
     document.body.classList.toggle("adm-lock", !!S.open);
     if (fq === "fq" || fq === "iq") { const el = $("#" + fq); if (el) { el.focus(); try { el.setSelectionRange(selStart, selStart); } catch {} } }
     window.scrollTo(0, y);
@@ -725,11 +851,20 @@
     if (["range", "sort"].includes(act)) return;
     switch (act) {
       case "authtab": S.authTab = v; render(); break;
-      case "view": S.view = v; S.open = null; render(); window.scrollTo(0, 0); if (v === "users") loadUsers(); if (v === "traffic") loadTraffic(); break;
+      case "view": S.view = v; S.open = null; S.anim = true; root.classList.remove("menu-open"); render(); window.scrollTo(0, 0); if (v === "users") loadUsers(); if (v === "traffic") loadTraffic(); break;
       case "logout": await api("/api/admin/auth", { method: "POST", body: { action: "logout" } }).catch(() => {}); S.user = null; S.data = null; render(); break;
       case "refresh": if (S.view === "traffic") { S.traffic = null; render(); loadTraffic(); break; } S.data = null; render(); loadData(); break;
       case "theme": { const h = document.documentElement; const t = h.dataset.theme === "light" ? "dark" : "light"; h.dataset.theme = t; try { localStorage.setItem("ti_theme3", t); } catch {} break; }
       case "tdays": S.tDays = Number(v); S.traffic = null; render(); loadTraffic(); break;
+      case "menu": root.classList.toggle("menu-open"); break;
+      case "rvbucket": S.rBucket = v; S.rIdx = 0; S.anim = true; render(); break;
+      case "rvrole": S.rRole = v; S.rIdx = 0; S.anim = true; render(); break;
+      case "rvmode": S.rMode = v; S.anim = true; render(); break;
+      case "rvgo": S.rMode = "slides"; rvGo(Number(v), "in-r"); break;
+      case "rvprev": rvGo(S.rIdx - 1, "in-l"); break;
+      case "rvnext": rvGo(S.rIdx + 1, "in-r"); break;
+      case "rvset": rvSet(el.dataset.id, v); break;
+      case "rvzip": { const ids = reviewList().map((r) => r.id); if (ids.length) { toast(`Preparing ${ids.length} PDFs…`); location.href = `/api/admin/cv?zip=1&ids=${ids.join(",")}`; } break; }
       case "togglef": S.showFilters = !S.showFilters; render(); break;
       case "tf": if (k === "ind") { S.ideaQ = v; render(); break; } toggleIn(S.f[k], v); if (el.dataset.go && S.view === "dash") toast(`Filter: ${v}`); render(); break;
       case "dp": S.f.dp = S.f.dp === v ? "" : v; render(); break;
@@ -799,7 +934,23 @@
     }
   });
 
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.open) { S.open = null; render(); } });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { if (S.open) { S.open = null; render(); } root.classList.remove("menu-open"); return; }
+    if (S.view !== "review" || S.rMode !== "slides" || S.open || !S.user || /input|textarea|select/i.test((e.target.tagName || ""))) return;
+    const list = reviewList(); const r = list[S.rIdx];
+    if (e.key === "ArrowRight") rvGo(S.rIdx + 1, "in-r");
+    else if (e.key === "ArrowLeft") rvGo(S.rIdx - 1, "in-l");
+    else if (r && /^[swr]$/i.test(e.key)) rvSet(r.id, { s: "shortlist", w: "waiting", r: "reject" }[e.key.toLowerCase()]);
+  });
+  let tx = 0, ty = 0;
+  root.addEventListener("touchstart", (e) => { if (!e.target.closest(".rv-doc")) return; tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
+  root.addEventListener("touchend", (e) => {
+    if (!e.target.closest(".rv-doc") || !tx) return;
+    const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty;
+    tx = 0;
+    if (Math.abs(dx) > 70 && Math.abs(dy) < 50) dx < 0 ? rvGo(S.rIdx + 1, "in-r") : rvGo(S.rIdx - 1, "in-l");
+  }, { passive: true });
+  let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (S.view === "review") mountPdf(); }, 300); });
 
   // ---------- boot ----------
   (async () => {
