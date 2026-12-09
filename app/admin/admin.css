@@ -475,3 +475,35 @@ body.adm-lock{overflow:hidden}
   .rv-row>.adm-btn{order:6}
   .rv-row .rv-q{width:40px;height:36px}
 }
+
+/* ===== decision colours: Shortlist = green, Waiting = yellow, Reject = red ===== */
+.adm{--ok:#22c55e;--okb:rgba(34,197,94,.14);--okl:rgba(34,197,94,.55);--wt:#eab308;--wtb:rgba(234,179,8,.15);--wtl:rgba(234,179,8,.6);--no:#ef4444;--nob:rgba(239,68,68,.13);--nol:rgba(239,68,68,.55)}
+html[data-theme=light] .adm{--ok:#16a34a;--wt:#b88a00;--no:#dc2626}
+/* side + mobile bar buttons: always coloured boxes */
+.rv-act.a-shortlist{background:var(--okb)!important;border-color:var(--okl)!important;color:var(--ok)!important}
+.rv-act.a-waiting{background:var(--wtb)!important;border-color:var(--wtl)!important;color:var(--wt)!important}
+.rv-act.a-reject{background:var(--nob)!important;border-color:var(--nol)!important;color:var(--no)!important}
+.rv-act.a-shortlist span,.rv-act.a-waiting span,.rv-act.a-reject span{background:rgba(255,255,255,.08)}
+.rv-act.a-shortlist.on{background:var(--ok)!important;color:#fff!important;border-color:var(--ok)!important}
+.rv-act.a-waiting.on{background:var(--wt)!important;color:#1a1300!important;border-color:var(--wt)!important}
+.rv-act.a-reject.on{background:var(--no)!important;color:#fff!important;border-color:var(--no)!important}
+.rv-act.on::after{color:inherit;opacity:.8}
+@media (hover:hover){.rv-act.a-shortlist:hover{background:rgba(34,197,94,.24)!important}.rv-act.a-waiting:hover{background:rgba(234,179,8,.25)!important}.rv-act.a-reject:hover{background:rgba(239,68,68,.22)!important}}
+/* quick buttons in the list */
+.rv-q.q-s{background:var(--okb)!important;border-color:var(--okl)!important;color:var(--ok)!important}
+.rv-q.q-w{background:var(--wtb)!important;border-color:var(--wtl)!important;color:var(--wt)!important}
+.rv-q.q-r{background:var(--nob)!important;border-color:var(--nol)!important;color:var(--no)!important}
+.rv-q.q-s:hover{background:rgba(34,197,94,.28)!important}.rv-q.q-w:hover{background:rgba(234,179,8,.3)!important}.rv-q.q-r:hover{background:rgba(239,68,68,.28)!important}
+/* top list tabs */
+.rv-bk.bk-shortlist{border-color:var(--okl)!important;color:var(--ok)!important}
+.rv-bk.bk-waiting{border-color:var(--wtl)!important;color:var(--wt)!important}
+.rv-bk.bk-reject{border-color:var(--nol)!important;color:var(--no)!important}
+.rv-bk.bk-shortlist.on{background:var(--ok)!important;color:#fff!important}
+.rv-bk.bk-waiting.on{background:var(--wt)!important;color:#1a1300!important}
+.rv-bk.bk-reject.on{background:var(--no)!important;color:#fff!important}
+/* status pills elsewhere */
+.adm-status.s-shortlist,.adm-status.s-interview,.adm-status.s-hired{background:var(--okb);color:var(--ok)}
+.adm-status.s-maybe{background:var(--wtb);color:var(--wt)}
+.adm-status.s-rejected{background:var(--nob);color:var(--no)}
+.adm-cv.st-shortlist::before,.adm-cv.st-interview::before,.adm-cv.st-hired::before{background:var(--ok)}
+.rv-bar .rv-act span{background:none!important}
