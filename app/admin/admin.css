@@ -656,3 +656,18 @@ html[data-theme=light] .adm{--ok:#16a34a;--wt:#b88a00;--no:#dc2626}
 .rv-act .ic svg,.rv-q .ic svg{display:block;filter:drop-shadow(0 1px 3px rgba(0,0,0,.3))}
 .rv-act.a-waiting,.rv-q.q-w{color:#fff!important}
 .rv-act::before,.rv-q::before{display:none!important}
+
+/* list quick buttons: outline circle + coloured icon only */
+.rv-q{background:transparent!important;border-radius:50%!important;border:2px solid currentColor!important;box-shadow:none!important;backdrop-filter:none;animation:none!important}
+.rv-q .spark{display:none}
+.rv-q .ic svg{filter:none}
+.rv-q.q-s{color:#22c55e!important}
+.rv-q.q-w{color:#eab308!important}
+.rv-q.q-r{color:#ef4444!important}
+@media (hover:hover){.rv-q.q-s:hover{background:rgba(34,197,94,.14)!important}.rv-q.q-w:hover{background:rgba(234,179,8,.14)!important}.rv-q.q-r:hover{background:rgba(239,68,68,.14)!important}.rv-q:hover{transform:scale(1.08)!important;filter:none}}
+.rv-q:active{transform:scale(.9)!important}
+.rv-q{width:38px!important;height:38px!important}
+.rv-q .ic{font-size:18px}
+.rv-row .rv-q.q-s,.rv-row .rv-q.q-w,.rv-row .rv-q.q-r{background:transparent!important;border:2px solid currentColor!important;border-radius:50%!important;box-shadow:none!important;width:38px!important;height:38px!important}
+@media (hover:hover){.rv-row .rv-q.q-s:hover{background:rgba(34,197,94,.14)!important}.rv-row .rv-q.q-w:hover{background:rgba(234,179,8,.14)!important}.rv-row .rv-q.q-r:hover{background:rgba(239,68,68,.14)!important}}
+@media (max-width:520px){.rv-row .rv-q.q-s,.rv-row .rv-q.q-w,.rv-row .rv-q.q-r{width:34px!important;height:34px!important}}
