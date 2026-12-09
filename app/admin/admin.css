@@ -285,3 +285,7 @@ body.adm-lock{overflow:hidden}
   .adm-drawer{padding:16px}
   .adm-topr .adm-btn.ghost{display:none}
 }
+.adm-dim{color:var(--dim)}
+.adm-cvbtns{display:flex;gap:6px}
+.adm-table td a[href^="tel"]{white-space:nowrap}
+.adm-table{min-width:980px}

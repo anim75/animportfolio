@@ -51,12 +51,12 @@
 
   // ---------- state ----------
   const S = {
-    user: null, loading: true, data: null, view: "dash", authTab: "login",
+    user: null, loading: true, data: null, view: "cvs", authTab: "login",
     f: { q: "", pos: [], exp: [], dp: "", edu: [], loc: [], gender: [], age: [], status: [], minUx: 0, minTech: 0, minBiz: 0 },
-    sort: "fit", layout: "cards", open: null, analysing: null, ideaQ: "", showFilters: false,
+    sort: "new", layout: "table", open: null, analysing: null, ideaQ: "", showFilters: false,
   };
-  try { const v = JSON.parse(localStorage.getItem("ti_adm_ui") || "{}"); if (v.layout) S.layout = v.layout; if (v.sort) S.sort = v.sort; } catch {}
-  const saveUi = () => { try { localStorage.setItem("ti_adm_ui", JSON.stringify({ layout: S.layout, sort: S.sort })); } catch {} };
+  try { const v = JSON.parse(localStorage.getItem("ti_adm_ui2") || "{}"); if (v.layout) S.layout = v.layout; if (v.sort) S.sort = v.sort; } catch {}
+  const saveUi = () => { try { localStorage.setItem("ti_adm_ui2", JSON.stringify({ layout: S.layout, sort: S.sort })); } catch {} };
 
   // ---------- data shaping ----------
   function rec(cv) {
@@ -178,7 +178,7 @@
     return `
     <aside class="adm-side">
       <a class="adm-brand" href="/"><span class="adm-av"><img src="/assets/avatar.jpg" alt=""></span><span>Admin</span></a>
-      <div class="adm-navs">${nav("dash", "📊", "Dashboard")}${nav("cvs", "📄", "CV sorting", n)}${nav("ideas", "💡", "Innovator Board", ni)}${nav("users", "👥", "Admin users", S.users ? S.users.length : null)}</div>
+      <div class="adm-navs">${nav("cvs", "📄", "All CVs", n)}${nav("dash", "📊", "Dashboard")}${nav("ideas", "💡", "Innovator Board", ni)}${nav("users", "👥", "Admin users", S.users ? S.users.length : null)}</div>
       <div class="adm-me"><span class="adm-mav" style="--h:${hue(S.user.email)}">${esc(initials(S.user.name))}</span><div><b>${esc(S.user.name)}</b><small>${esc(S.user.email)}</small></div></div>
       <button class="adm-btn ghost sm" data-act="logout">Sign out</button>
     </aside>
@@ -342,7 +342,7 @@
     const sortSel = `<label class="adm-sort">Sort <select data-act="sort">${Object.entries(SORTS).map(([k, [l]]) => `<option value="${k}" ${S.sort === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
     const lay = `<div class="adm-seg"><button class="${S.layout === "cards" ? "on" : ""}" data-act="layout" data-v="cards">▦ Cards</button><button class="${S.layout === "table" ? "on" : ""}" data-act="layout" data-v="table">☰ Table</button></div>`;
     return `
-    ${topbar("CV sorting", "Every CV dropped on your portfolio — read by AI, sorted and filterable.", right)}
+    ${topbar("All CVs", `${all.length} CVs received from your portfolio’s Drop CV page.`, right)}
     ${analyseBanner(all)}
     ${filterBar(rs)}
     <div class="adm-listbar">${sortSel}${lay}</div>
@@ -373,12 +373,19 @@
   }
 
   function table(rs) {
-    return `<div class="adm-card adm-tablew"><table class="adm-table"><thead><tr><th>Candidate</th><th>Target position</th><th>Exp</th><th>Digital</th><th>Education</th><th>Location</th><th>Gender · Age</th><th>UX</th><th>Tech</th><th>Biz</th><th>Fit</th><th>Status</th><th></th></tr></thead><tbody>
-    ${rs.map((r) => `<tr data-act="open" data-id="${r.id}"><td><div class="adm-tc"><span class="adm-mav" style="--h:${hue(r.name)}">${esc(initials(r.name))}</span><div><b>${esc(r.name)}</b><small>${esc(r.phone)} · ${fmtDate(r.ts)}</small></div></div></td>
-      <td>${esc(r.pos)}</td><td>${r.exp ?? "?"}</td><td>${r.dp == null ? "—" : r.dp ? "✅" : "—"}</td><td>${esc(r.degree || "—")}</td><td>${esc(r.loc)}</td><td>${esc(r.gender === "Unknown" ? "—" : r.gender)}${r.age ? ` · ${r.age}${r.ageEst ? "*" : ""}` : ""}</td>
-      <td class="sc">${r.analysed ? r.ux : "—"}</td><td class="sc">${r.analysed ? r.tech : "—"}</td><td class="sc">${r.analysed ? r.biz : "—"}</td><td>${r.analysed ? ring(r.fit, 34) : "—"}</td>
-      <td><span class="adm-status s-${r.status}">${STATUS_LABEL[r.status]}</span></td><td><a class="adm-btn ghost xs" href="/api/admin/cv?id=${r.id}" target="_blank" rel="noopener" data-stop="1">📄</a></td></tr>`).join("")}
-    </tbody></table><p class="adm-foot">* age estimated from study years</p></div>`;
+    const dash = '<span class="adm-dim">—</span>';
+    return `<div class="adm-card adm-tablew"><table class="adm-table"><thead><tr><th>#</th><th>Name</th><th>Phone</th><th>Received</th><th>Target position</th><th>Experience</th><th>Location</th><th>Fit</th><th>Status</th><th>CV</th></tr></thead><tbody>
+    ${rs.map((r, i) => `<tr data-act="open" data-id="${r.id}"><td class="sc">${i + 1}</td>
+      <td><div class="adm-tc"><span class="adm-mav" style="--h:${hue(r.name)}">${esc(initials(r.name))}</span><b>${esc(r.name)}</b></div></td>
+      <td><a href="tel:${esc(r.phone)}" data-stop="1">${esc(r.phone)}</a></td>
+      <td>${fmtDT(r.ts)}</td>
+      <td>${r.analysed ? esc(r.pos) : dash}</td>
+      <td>${r.exp == null ? dash : `${r.exp} yrs`}</td>
+      <td>${r.analysed && r.loc !== "Unknown" ? esc(r.loc) : dash}</td>
+      <td>${r.analysed ? ring(r.fit, 34) : dash}</td>
+      <td><span class="adm-status s-${r.status}">${STATUS_LABEL[r.status]}</span></td>
+      <td><div class="adm-cvbtns"><a class="adm-btn pri xs" href="/api/admin/cv?id=${r.id}" target="_blank" rel="noopener" data-stop="1">Open</a><a class="adm-btn ghost xs" href="/api/admin/cv?id=${r.id}&download=1" data-stop="1">⬇</a></div></td></tr>`).join("")}
+    </tbody></table></div>`;
   }
 
   // ---------- drawer (one candidate) ----------
