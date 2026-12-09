@@ -159,8 +159,6 @@
       <div class="adm-authside">
         <a class="adm-brand" href="/"><span class="adm-av"><img src="/assets/avatar.jpg" alt=""></span>Tanjim Imtial</a>
         <h1>Hiring <span class="adm-g">command centre</span>.</h1>
-        <p>Every CV dropped on the portfolio, read by AI and sorted by role, experience and skills — plus every idea from the Innovator Board.</p>
-        <ul class="adm-feat"><li>🤖 AI reads each CV in seconds</li><li>🏷️ Filter by key tags in one tap</li><li>📊 Plain-English dashboard</li><li>⬇️ Excel, Markdown & ZIP downloads</li></ul>
       </div>
       <form class="adm-card adm-authcard" id="authForm" autocomplete="on">
         <div class="adm-tabs">${tab("login", "Sign in")}${tab("signup", "Create account")}${tab("reset", "Forgot password")}</div>
@@ -180,7 +178,7 @@
     return `
     <aside class="adm-side">
       <a class="adm-brand" href="/"><span class="adm-av"><img src="/assets/avatar.jpg" alt=""></span><span>Admin</span></a>
-      <div class="adm-navs">${nav("dash", "📊", "Dashboard")}${nav("cvs", "📄", "CV sorting", n)}${nav("ideas", "💡", "Innovator Board", ni)}</div>
+      <div class="adm-navs">${nav("dash", "📊", "Dashboard")}${nav("cvs", "📄", "CV sorting", n)}${nav("ideas", "💡", "Innovator Board", ni)}${nav("users", "👥", "Admin users", S.users ? S.users.length : null)}</div>
       <div class="adm-me"><span class="adm-mav" style="--h:${hue(S.user.email)}">${esc(initials(S.user.name))}</span><div><b>${esc(S.user.name)}</b><small>${esc(S.user.email)}</small></div></div>
       <button class="adm-btn ghost sm" data-act="logout">Sign out</button>
     </aside>
@@ -466,6 +464,22 @@
     <div class="adm-ideas">${list.map((i) => `<article class="adm-card adm-idea"><header><span class="adm-tag">${esc(i.ind)}</span><small>${fmtDT(i.ts)}</small></header><h3>${esc(i.pd)}</h3><p>${esc(i.pt)}</p><footer><span class="adm-mav" style="--h:${hue(i.nm)}">${esc(initials(i.nm))}</span>${esc(i.nm)}</footer></article>`).join("") || '<div class="adm-card adm-none">No ideas match.</div>'}</div>`;
   }
 
+  // ---------- admin users ----------
+  function usersView() {
+    const us = S.users;
+    return `
+    ${topbar("Admin users", "Everyone who can sign in to this panel. New accounts need your access code.")}
+    ${!us ? `<div class="adm-boot"><span class="adm-spin"></span> Loading users…</div>` : `
+    <div class="adm-card adm-tablew"><table class="adm-table" style="min-width:560px"><thead><tr><th>User</th><th>Email</th><th>Account created</th><th>Password last set</th></tr></thead><tbody>
+    ${us.map((u) => `<tr><td><div class="adm-tc"><span class="adm-mav" style="--h:${hue(u.email)}">${esc(initials(u.name))}</span><div><b>${esc(u.name)}${u.email === S.user.email ? ' <span class="adm-tag">You</span>' : ""}</b></div></div></td><td>${esc(u.email)}</td><td>${fmtDT(u.created)}</td><td>${fmtDT(u.updated)}</td></tr>`).join("")}
+    </tbody></table></div>
+    <p class="adm-cs" style="margin-top:12px">🔑 To add someone, share the access code — they create their own account on the sign-in page. To stop new sign-ups, ask Claude to change the access code.</p>`}`;
+  }
+  async function loadUsers() {
+    try { S.users = (await api("/api/admin/users")).users.sort((a, b) => a.created - b.created); } catch (e) { toast(e.message, "bad"); S.users = []; }
+    render();
+  }
+
   // ---------- render ----------
   function render() {
     const y = window.scrollY;
@@ -473,7 +487,7 @@
     if (!S.user) { root.className = "adm"; root.innerHTML = authView(); return; }
     root.className = "adm in";
     if (!S.data) { root.innerHTML = shell(`<div class="adm-boot"><span class="adm-spin"></span> Loading CVs and ideas…</div>`); return; }
-    const v = S.view === "cvs" ? cvsView() : S.view === "ideas" ? ideasView() : dashView();
+    const v = S.view === "cvs" ? cvsView() : S.view === "ideas" ? ideasView() : S.view === "users" ? usersView() : dashView();
     const fq = document.activeElement && document.activeElement.id;
     const selStart = document.activeElement && document.activeElement.selectionStart;
     root.innerHTML = shell(v);
@@ -653,7 +667,7 @@
     if (["range", "sort"].includes(act)) return;
     switch (act) {
       case "authtab": S.authTab = v; render(); break;
-      case "view": S.view = v; S.open = null; render(); window.scrollTo(0, 0); break;
+      case "view": S.view = v; S.open = null; render(); window.scrollTo(0, 0); if (v === "users") loadUsers(); break;
       case "logout": await api("/api/admin/auth", { method: "POST", body: { action: "logout" } }).catch(() => {}); S.user = null; S.data = null; render(); break;
       case "refresh": S.data = null; render(); loadData(); break;
       case "theme": { const h = document.documentElement; const t = h.dataset.theme === "light" ? "dark" : "light"; h.dataset.theme = t; try { localStorage.setItem("ti_theme3", t); } catch {} break; }
@@ -703,6 +717,7 @@
         S.data = null;
         render();
         loadData();
+        loadUsers();
       } catch (x) { err.textContent = x.message; btn.disabled = false; }
     }
     if (form.id === "revForm") {
@@ -732,6 +747,6 @@
     try { const r = await api("/api/admin/auth"); S.user = r.user; } catch {}
     S.loading = false;
     render();
-    if (S.user) loadData();
+    if (S.user) { loadData(); loadUsers(); }
   })();
 })();
