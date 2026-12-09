@@ -80,13 +80,6 @@ export default function DropCv() {
         <div className="dcv-copy">
           <span className="dcv-tag">📄 Open for talent</span>
           <h1 className="h2">Drop your <span className="gtext">CV</span>.</h1>
-          <p className="lead">Want to work on products that reach millions? Leave your name, number and CV — I read every one and will reach out when there&apos;s a fit.</p>
-          <ul className="dcv-pts">
-            <li><b>01</b>Your name</li>
-            <li><b>02</b>Phone number</li>
-            <li><b>03</b>Role you&apos;re applying for</li>
-            <li><b>04</b>CV as PDF (max 4 MB)</li>
-          </ul>
         </div>
 
         <div className="ibox dcv-box">
