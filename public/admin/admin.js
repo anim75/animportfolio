@@ -51,7 +51,7 @@
 
   // ---------- state ----------
   const S = {
-    user: null, loading: true, data: null, view: "review", authTab: "login", rRole: "all", rBucket: "new", rIdx: 0, rMode: "slides", anim: true, slideDir: "",
+    user: null, loading: true, data: null, view: "review", authTab: "login", rRole: "all", rBucket: "new", rIdx: 0, rMode: "list", anim: true, slideDir: "",
     f: { q: "", role: [], pos: [], exp: [], dp: "", edu: [], loc: [], gender: [], age: [], status: [], minUx: 0, minTech: 0, minBiz: 0 },
     sort: "new", layout: "table", open: null, analysing: null, ideaQ: "", showFilters: false,
   };
@@ -436,10 +436,10 @@
     return `
     ${topbar("Admin users", "Everyone who can sign in to this panel. New accounts need your access code.")}
     ${!us ? `<div class="adm-boot"><span class="adm-spin"></span> Loading users…</div>` : `
-    <div class="adm-card adm-tablew"><table class="adm-table" style="min-width:560px"><thead><tr><th>User</th><th>Email</th><th>Account created</th><th>Password last set</th></tr></thead><tbody>
-    ${us.map((u) => `<tr><td><div class="adm-tc"><span class="adm-mav" style="--h:${hue(u.email)}">${esc(initials(u.name))}</span><div><b>${esc(u.name)}${u.email === S.user.email ? ' <span class="adm-tag">You</span>' : ""}</b></div></div></td><td>${esc(u.email)}</td><td>${fmtDT(u.created)}</td><td>${fmtDT(u.updated)}</td></tr>`).join("")}
+    <div class="adm-card adm-tablew"><table class="adm-table adm-utable"><thead><tr><th>User</th><th>Email</th><th>Account created</th><th>Password last set</th></tr></thead><tbody>
+    ${us.map((u) => `<tr><td><div class="adm-tc"><span class="adm-mav" style="--h:${hue(u.email)}">${esc(initials(u.name))}</span><div><b>${esc(u.name)}${u.email === S.user.email ? ' <span class="adm-tag">You</span>' : ""}</b></div></div></td><td data-l="Email">${esc(u.email)}</td><td data-l="Created">${fmtDT(u.created)}</td><td data-l="Password set">${fmtDT(u.updated)}</td></tr>`).join("")}
     </tbody></table></div>
-    <p class="adm-cs" style="margin-top:12px">🔑 To add someone, share the access code — they create their own account on the sign-in page. To stop new sign-ups, ask Claude to change the access code.</p>`}`;
+    <p class="adm-cs" style="margin-top:12px">🔑 To add someone, share the access code — they create their own account on the sign-in page. To stop new sign-ups, change the access code (ADMIN_KEY) in Vercel.</p>`}`;
   }
   async function loadUsers() {
     try { S.users = (await api("/api/admin/users")).users.sort((a, b) => a.created - b.created); } catch (e) { toast(e.message, "bad"); S.users = []; }
@@ -473,7 +473,11 @@
       return `${head}<div class="adm-card rv-empty"><div class="rv-emo">${S.rBucket === "new" ? "🎉" : "📭"}</div><h3>${S.rBucket === "new" ? "All caught up!" : `No CVs in ${bname}`}</h3><p>${S.rBucket === "new" ? "Every CV in this tab has been sorted." : "CVs you move here will show up in this list."}</p></div>`;
     }
     if (S.rMode === "list") {
-      return `${head}<div class="rv-list">${list.map((x, i) => `<button class="rv-row" data-act="rvgo" data-v="${i}" style="--d:${Math.min(i, 12) * 30}ms"><span class="adm-mav" style="--h:${hue(x.name)}">${esc(initials(x.name))}</span><span class="nm"><b>${esc(x.name)}</b><small>${esc(x.role)} · ${fmtDT(x.ts)}</small></span>${x.analysed ? ring(x.fit, 34) : ""}<a class="adm-btn ghost tiny" href="/api/admin/cv?id=${x.id}&download=1" data-stop="1">⬇</a></button>`).join("")}</div>`;
+      const rm = S.rBucket !== "new";
+      return `${head}<div class="rv-list">${list.map((x, i) => `<div class="rv-row" role="button" tabindex="0" data-act="rvgo" data-v="${i}" style="--d:${Math.min(i, 12) * 30}ms"><span class="adm-mav" style="--h:${hue(x.name)}">${esc(initials(x.name))}</span><span class="nm"><b>${esc(x.name)}</b><small>${esc(x.role)} · ${fmtDT(x.ts)}</small></span>${x.analysed ? ring(x.fit, 34) : ""}
+        ${rm ? "" : `<span class="rv-quick"><button class="rv-q q-s" data-act="rvset" data-v="shortlist" data-id="${x.id}" title="Shortlist">⭐</button><button class="rv-q q-w" data-act="rvset" data-v="waiting" data-id="${x.id}" title="Waiting">⏳</button><button class="rv-q q-r" data-act="rvset" data-v="reject" data-id="${x.id}" title="Reject">✕</button></span>`}
+        <a class="adm-btn ghost tiny" href="/api/admin/cv?id=${x.id}&download=1" data-stop="1" title="Download PDF">⬇</a>
+        ${rm ? `<button class="rv-x" data-act="rvset" data-v="new" data-id="${x.id}" title="Remove from ${bname}" aria-label="Remove from ${bname}">✕</button>` : ""}</div>`).join("")}</div>`;
     }
     const st = bucketOf(r);
     const act = (k, i, l) => `<button class="rv-act a-${k} ${st === k ? "on" : ""}" data-act="rvset" data-v="${k}" data-id="${r.id}"><span>${i}</span><b>${l}</b></button>`;
@@ -559,7 +563,8 @@
     S.slideDir = "out";
     render();
     S.slideDir = "";
-    toast(`${lbl[2]} ${c.name} → ${lbl[1]}`);
+    const fromB = BUCKETS.find((b) => b[0] === bucketOf(rec({ ...c, review: prev })));
+    toast(bucket === "new" ? `↩ ${c.name} removed from ${fromB ? fromB[1] : "list"}` : `${lbl[2]} ${c.name} → ${lbl[1]}`);
     try {
       const res = await api("/api/admin/review", { method: "POST", body: { id, status, star: rv.star || 0, note: rv.note || "", ov: rv.ov || {} } });
       c.review = res.review;
@@ -893,6 +898,7 @@
     }
   });
 
+  root.addEventListener("keydown", (e) => { const row = e.target.closest && e.target.closest('.rv-row'); if (row && e.key === 'Enter') row.click(); });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { if (S.open) { S.open = null; render(); } root.classList.remove("menu-open"); return; }
     if (S.view !== "review" || S.rMode !== "slides" || S.open || !S.user || /input|textarea|select/i.test((e.target.tagName || ""))) return;
