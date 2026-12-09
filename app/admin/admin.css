@@ -671,3 +671,8 @@ html[data-theme=light] .adm{--ok:#16a34a;--wt:#b88a00;--no:#dc2626}
 .rv-row .rv-q.q-s,.rv-row .rv-q.q-w,.rv-row .rv-q.q-r{background:transparent!important;border:2px solid currentColor!important;border-radius:50%!important;box-shadow:none!important;width:38px!important;height:38px!important}
 @media (hover:hover){.rv-row .rv-q.q-s:hover{background:rgba(34,197,94,.14)!important}.rv-row .rv-q.q-w:hover{background:rgba(234,179,8,.14)!important}.rv-row .rv-q.q-r:hover{background:rgba(239,68,68,.14)!important}}
 @media (max-width:520px){.rv-row .rv-q.q-s,.rv-row .rv-q.q-w,.rv-row .rv-q.q-r{width:34px!important;height:34px!important}}
+
+/* footer capsule buttons: no floating / sparkle motion */
+.rv-bar .rv-act{animation:none!important;transform:none!important}
+.rv-bar .rv-act .spark{display:none!important}
+.rv-bar .rv-act:active{transform:scale(.92)!important}
