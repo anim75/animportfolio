@@ -179,7 +179,7 @@
     return `
     <aside class="adm-side">
       <a class="adm-brand" href="/"><span class="adm-av"><img src="/assets/avatar.jpg" alt=""></span><span>Admin</span></a>
-      <div class="adm-navs">${nav("cvs", "📄", "All CVs", n)}${nav("dash", "📊", "Dashboard")}${nav("ideas", "💡", "Innovator Board", ni)}${nav("users", "👥", "Admin users", S.users ? S.users.length : null)}</div>
+      <div class="adm-navs">${nav("cvs", "📄", "All CVs", n)}${nav("dash", "📊", "Dashboard")}${nav("traffic", "📈", "Traffic")}${nav("ideas", "💡", "Innovator Board", ni)}${nav("users", "👥", "Admin users", S.users ? S.users.length : null)}</div>
       <div class="adm-me"><span class="adm-mav" style="--h:${hue(S.user.email)}">${esc(initials(S.user.name))}</span><div><b>${esc(S.user.name)}</b><small>${esc(S.user.email)}</small></div></div>
       <button class="adm-btn ghost sm" data-act="logout">Sign out</button>
     </aside>
@@ -492,6 +492,52 @@
     render();
   }
 
+  // ---------- traffic ----------
+  const dhakaDay = (ts) => new Date(ts).toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" });
+  const pageName = (p) => ({ "/": "Home (portfolio)", "/drop-cv": "Drop CV" })[p] || p;
+  async function loadTraffic() {
+    try { S.traffic = await api(`/api/admin/traffic?days=${S.tDays || 7}`); } catch (e) { toast(e.message, "bad"); S.traffic = { views: [] }; }
+    render();
+  }
+  function trafficView() {
+    const d = S.traffic;
+    const days = S.tDays || 7;
+    const seg = `<div class="adm-seg">${[1, 7, 30].map((n) => `<button class="${days === n ? "on" : ""}" data-act="tdays" data-v="${n}">${n === 1 ? "Today" : `${n} days`}</button>`).join("")}</div>`;
+    const head = topbar("Traffic", "Visits to every page of your website. Updates roughly every 30 minutes.", seg);
+    if (!d) return head + `<div class="adm-boot"><span class="adm-spin"></span> Loading traffic…</div>`;
+    let vs = d.views || [];
+    const today = dhakaDay(Date.now());
+    if (days === 1) vs = vs.filter((v) => dhakaDay(v[0]) === today);
+    const uniq = (arr) => new Set(arr.map((v) => v[5])).size;
+    const tally = (i, f = (x) => x) => { const m = new Map(); vs.forEach((v) => { const k = f(v[i]); m.set(k, (m.get(k) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
+    const todayVs = d.views.filter((v) => dhakaDay(v[0]) === today);
+    let series;
+    if (days === 1) {
+      series = Array.from({ length: 24 }, (_, h) => [`${String(h).padStart(2, "0")}`, vs.filter((v) => Number(new Date(v[0]).toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Asia/Dhaka" })) % 24 === h).length]);
+    } else {
+      series = [];
+      for (let i = days - 1; i >= 0; i--) { const t = Date.now() - i * 864e5; const k = dhakaDay(t); series.push([new Date(t).toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "Asia/Dhaka" }), vs.filter((v) => dhakaDay(v[0]) === k).length]); }
+    }
+    const kpi = (ic, v, l, sub = "") => `<div class="adm-kpi"><span class="ic">${ic}</span><b>${v}</b><span class="l">${l}</span>${sub ? `<small>${sub}</small>` : ""}</div>`;
+    const flag = (c) => (c && c.length === 2 && c !== "??" ? c.toUpperCase().replace(/./g, (x) => String.fromCodePoint(127397 + x.charCodeAt(0))) + " " + c : "Unknown");
+    const list = (title, rows, label = (k) => k) => `<section class="adm-card adm-chart"><h3>${title}</h3><div class="adm-hbars">${rows.length ? rows.slice(0, 8).map(([k, v], i) => { const max = rows[0][1]; return `<div class="adm-hbar"><span class="l">${esc(label(k))}</span><span class="t"><i style="width:${(v / max) * 100}%;--c:var(--c${i % 6})"></i></span><span class="v">${v}<small> · ${pct(v, vs.length)}%</small></span></div>`; }).join("") : '<p class="adm-empty">No visits yet</p>'}</div></section>`;
+    return `${head}
+    <div class="adm-kpis k4">
+      ${kpi("👀", vs.length, "Page views", days === 1 ? "today" : `last ${days} days`)}
+      ${kpi("🙋", uniq(vs), "Visitors", "unique per day")}
+      ${kpi("📅", todayVs.length, "Views today", `${uniq(todayVs)} visitors`)}
+      ${kpi("📄", tally(1)[0] ? esc(pageName(tally(1)[0][0])) : "—", "Most visited page", tally(1)[0] ? `${tally(1)[0][1]} views` : "")}
+    </div>
+    <div class="adm-grid">
+      ${cols(days === 1 ? "🕐 Views by hour (Dhaka time)" : "📅 Views per day", series, null, { cls: "span2" })}
+      ${list("📄 Pages", tally(1), pageName)}
+      ${list("🔗 Where visitors came from", tally(2))}
+      ${list("🌍 Countries", tally(3), flag)}
+      ${list("📱 Devices", tally(4))}
+    </div>
+    <p class="adm-cs" style="margin-top:14px">Admin pages are not counted. This is a temporary counter — once Vercel Web Analytics is turned on, it gives fuller reports.</p>`;
+  }
+
   // ---------- render ----------
   function render() {
     const y = window.scrollY;
@@ -499,7 +545,7 @@
     if (!S.user) { root.className = "adm"; root.innerHTML = authView(); return; }
     root.className = "adm in";
     if (!S.data) { root.innerHTML = shell(`<div class="adm-boot"><span class="adm-spin"></span> Loading CVs and ideas…</div>`); return; }
-    const v = S.view === "cvs" ? cvsView() : S.view === "ideas" ? ideasView() : S.view === "users" ? usersView() : dashView();
+    const v = S.view === "cvs" ? cvsView() : S.view === "ideas" ? ideasView() : S.view === "users" ? usersView() : S.view === "traffic" ? trafficView() : dashView();
     const fq = document.activeElement && document.activeElement.id;
     const selStart = document.activeElement && document.activeElement.selectionStart;
     root.innerHTML = shell(v);
@@ -679,10 +725,11 @@
     if (["range", "sort"].includes(act)) return;
     switch (act) {
       case "authtab": S.authTab = v; render(); break;
-      case "view": S.view = v; S.open = null; render(); window.scrollTo(0, 0); if (v === "users") loadUsers(); break;
+      case "view": S.view = v; S.open = null; render(); window.scrollTo(0, 0); if (v === "users") loadUsers(); if (v === "traffic") loadTraffic(); break;
       case "logout": await api("/api/admin/auth", { method: "POST", body: { action: "logout" } }).catch(() => {}); S.user = null; S.data = null; render(); break;
-      case "refresh": S.data = null; render(); loadData(); break;
+      case "refresh": if (S.view === "traffic") { S.traffic = null; render(); loadTraffic(); break; } S.data = null; render(); loadData(); break;
       case "theme": { const h = document.documentElement; const t = h.dataset.theme === "light" ? "dark" : "light"; h.dataset.theme = t; try { localStorage.setItem("ti_theme3", t); } catch {} break; }
+      case "tdays": S.tDays = Number(v); S.traffic = null; render(); loadTraffic(); break;
       case "togglef": S.showFilters = !S.showFilters; render(); break;
       case "tf": if (k === "ind") { S.ideaQ = v; render(); break; } toggleIn(S.f[k], v); if (el.dataset.go && S.view === "dash") toast(`Filter: ${v}`); render(); break;
       case "dp": S.f.dp = S.f.dp === v ? "" : v; render(); break;
