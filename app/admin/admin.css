@@ -278,7 +278,9 @@ body.adm-lock{overflow:hidden}
   .adm-kvs,.adm-ovg{grid-template-columns:1fr}
   .adm-drawer{padding:16px}
   .adm-topr .adm-btn.ghost{display:none}
-  .adm-top .adm-icon[data-act=theme]{display:none}
+  .adm-top .adm-icon[data-act=theme]{display:none!important}
+  .adm-topr{flex-wrap:wrap}
+  .adm-seg button{padding:7px 11px!important;white-space:nowrap}
 }
 .adm-dim{color:var(--dim)}
 .adm-cvbtns{display:flex;gap:6px}

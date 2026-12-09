@@ -627,8 +627,8 @@
   function trafficView() {
     const d = S.traffic;
     const days = S.tDays || 7;
-    const seg = `<div class="adm-seg">${[1, 7, 30].map((n) => `<button class="${days === n ? "on" : ""}" data-act="tdays" data-v="${n}">${n === 1 ? "Today" : `${n} days`}</button>`).join("")}</div>`;
-    const head = topbar("Traffic", "Visits to every page of your website. Updates roughly every 30 minutes.", seg);
+    const seg = `<div class="adm-seg">${[1, 7, 30, 400].map((n) => `<button class="${days === n ? "on" : ""}" data-act="tdays" data-v="${n}">${n === 1 ? "Today" : n === 400 ? "All" : `${n} days`}</button>`).join("")}</div><div class="adm-dl"><button class="adm-btn pri sm" data-act="dlmenu">⬇ Download</button><div class="adm-dlm" id="dlm"><button data-act="dlt" data-v="xlsx">📊 Excel sheet (.xlsx)</button><button data-act="dlt" data-v="csv">🧾 CSV (.csv)</button><small>Every stored visit in the selected period</small></div></div>`;
+    const head = topbar("Traffic", "Visits to every page of your website. New visits appear within about 10 minutes.", seg);
     if (!d) return head + `<div class="adm-boot"><span class="adm-spin"></span> Loading traffic…</div>`;
     let vs = d.views || [];
     const today = dhakaDay(Date.now());
@@ -641,14 +641,15 @@
       series = Array.from({ length: 24 }, (_, h) => [`${String(h).padStart(2, "0")}`, vs.filter((v) => Number(new Date(v[0]).toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Asia/Dhaka" })) % 24 === h).length]);
     } else {
       series = [];
-      for (let i = days - 1; i >= 0; i--) { const t = Date.now() - i * 864e5; const k = dhakaDay(t); series.push([new Date(t).toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "Asia/Dhaka" }), vs.filter((v) => dhakaDay(v[0]) === k).length]); }
+      const span = days === 400 ? Math.max(7, Math.min(60, Math.ceil((Date.now() - (d.storedSince || Date.now())) / 864e5) + 1)) : days;
+      for (let i = span - 1; i >= 0; i--) { const t = Date.now() - i * 864e5; const k = dhakaDay(t); series.push([new Date(t).toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "Asia/Dhaka" }), vs.filter((v) => dhakaDay(v[0]) === k).length]); }
     }
     const kpi = (ic, v, l, sub = "") => `<div class="adm-kpi"><span class="ic">${ic}</span><b>${v}</b><span class="l">${l}</span>${sub ? `<small>${sub}</small>` : ""}</div>`;
     const flag = (c) => (c && c.length === 2 && c !== "??" ? c.toUpperCase().replace(/./g, (x) => String.fromCodePoint(127397 + x.charCodeAt(0))) + " " + c : "Unknown");
     const list = (title, rows, label = (k) => k) => `<section class="adm-card adm-chart"><h3>${title}</h3><div class="adm-hbars">${rows.length ? rows.slice(0, 8).map(([k, v], i) => { const max = rows[0][1]; return `<div class="adm-hbar"><span class="l">${esc(label(k))}</span><span class="t"><i style="width:${(v / max) * 100}%;--c:var(--c${i % 6})"></i></span><span class="v">${v}<small> · ${pct(v, vs.length)}%</small></span></div>`; }).join("") : '<p class="adm-empty">No visits yet</p>'}</div></section>`;
     return `${head}
     <div class="adm-kpis k4">
-      ${kpi("👀", vs.length, "Page views", days === 1 ? "today" : `last ${days} days`)}
+      ${kpi("👀", vs.length, "Page views", days === 1 ? "today" : days === 400 ? "all time" : `last ${days} days`)}
       ${kpi("🙋", uniq(vs), "Visitors", "unique per day")}
       ${kpi("📅", todayVs.length, "Views today", `${uniq(todayVs)} visitors`)}
       ${kpi("📄", tally(1)[0] ? esc(pageName(tally(1)[0][0])) : "—", "Most visited page", tally(1)[0] ? `${tally(1)[0][1]} views` : "")}
@@ -660,7 +661,7 @@
       ${list("🌍 Countries", tally(3), flag)}
       ${list("📱 Devices", tally(4))}
     </div>
-    <p class="adm-cs" style="margin-top:14px">Admin pages are not counted. This is a temporary counter — once Vercel Web Analytics is turned on, it gives fuller reports.</p>`;
+    <p class="adm-cs" style="margin-top:14px">💾 Every visit is saved permanently in your private storage${d.storedSince ? ` (since ${fmtDate(d.storedSince)})` : ""}. Admin pages and bots are not counted.</p>`;
   }
 
   // ---------- render ----------
@@ -865,6 +866,13 @@
       case "rvnext": rvGo(S.rIdx + 1, "in-r"); break;
       case "rvset": rvSet(el.dataset.id, v); break;
       case "rvzip": { const ids = reviewList().map((r) => r.id); if (ids.length) { toast(`Preparing ${ids.length} PDFs…`); location.href = `/api/admin/cv?zip=1&ids=${ids.join(",")}`; } break; }
+      case "dlt": { $("#dlm").classList.remove("open"); const vs = (S.traffic && S.traffic.views) || []; if (!vs.length) { toast("No visits stored yet", "bad"); break; }
+        const rows = vs.map((v, i) => ({ "#": i + 1, "Date": new Date(v[0]).toLocaleDateString("en-GB", { timeZone: "Asia/Dhaka" }), "Time (Dhaka)": new Date(v[0]).toLocaleTimeString("en-GB", { timeZone: "Asia/Dhaka" }), "Page": pageName(v[1]), "Path": v[1], "Came from": v[2], "Country": v[3], "Device": v[4], "Visitor ID": v[5] }));
+        const byDay = new Map(); vs.forEach((v) => { const k = dhakaDay(v[0]); const o = byDay.get(k) || { views: 0, vis: new Set() }; o.views++; o.vis.add(v[5]); byDay.set(k, o); });
+        const daily = [...byDay.entries()].map(([k, o]) => ({ "Date": k, "Page views": o.views, "Visitors": o.vis.size }));
+        if (v === "xlsx") saveFile(`Traffic-${day()}.xlsx`, xlsx([{ name: "Visits", rows }, { name: "Per day", rows: daily }]));
+        else saveFile(`Traffic-${day()}.csv`, new Blob([toCsv(rows)], { type: "text/csv;charset=utf-8" }));
+        break; }
       case "togglef": S.showFilters = !S.showFilters; render(); break;
       case "tf": if (k === "ind") { S.ideaQ = v; render(); break; } toggleIn(S.f[k], v); if (el.dataset.go && S.view === "dash") toast(`Filter: ${v}`); render(); break;
       case "dp": S.f.dp = S.f.dp === v ? "" : v; render(); break;
