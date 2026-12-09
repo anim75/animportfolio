@@ -2,6 +2,7 @@ import { readSession, unauthorized } from "@/lib/auth";
 import { gatewayToken } from "@/lib/analyze";
 import { loadCvs, loadIdeas, loadViews } from "@/lib/admindata";
 import { pendingViews } from "@/lib/traffic";
+import { claudeStream, hasClaudeKey } from "@/lib/claude";
 
 // Imi, the AI assistant for the admin panel: answers questions about CVs, ideas and traffic. Streams plain text.
 export const dynamic = "force-dynamic";
@@ -74,9 +75,23 @@ export async function POST(req: Request) {
     .map((m: { role: string; content: string }) => ({ role: m.role, content: m.content.slice(0, 4000) }));
   if (!chat.length || chat[chat.length - 1].role !== "user") return Response.json({ error: "Ask a question first." }, { status: 400 });
 
-  const token = gatewayToken(req);
-  if (!token) return Response.json({ error: "AI Gateway is not available for this deployment." }, { status: 503 });
   const ctx = await context();
+  const system = `${SYSTEM}\n\n# DATA\n${ctx.text}`;
+  const headers = { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-cv-analysed": `${ctx.analysed}/${ctx.total}` };
+
+  // 1) Your own Claude API key, when set
+  if (hasClaudeKey()) {
+    try {
+      const stream = await claudeStream(process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5", system, chat);
+      return new Response(stream, { headers: { ...headers, "x-ai-source": "anthropic" } });
+    } catch (e) {
+      return Response.json({ error: `Claude API: ${e instanceof Error ? e.message : String(e)}` }, { status: 502 });
+    }
+  }
+
+  // 2) Otherwise Vercel AI Gateway
+  const token = gatewayToken(req);
+  if (!token) return Response.json({ error: "No AI key is set up yet. Add ANTHROPIC_API_KEY in Vercel." }, { status: 503 });
   const models = [process.env.ASSISTANT_MODEL || "anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5"];
 
   let upstream: Response | null = null;
@@ -90,7 +105,7 @@ export async function POST(req: Request) {
           model,
           stream: true,
           max_tokens: 2500,
-          messages: [{ role: "system", content: `${SYSTEM}\n\n# DATA\n${ctx.text}` }, ...chat],
+          messages: [{ role: "system", content: system }, ...chat],
         }),
       });
       if (r.ok && r.body) {
@@ -134,7 +149,5 @@ export async function POST(req: Request) {
       reader.cancel().catch(() => {});
     },
   });
-  return new Response(stream, {
-    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-cv-analysed": `${ctx.analysed}/${ctx.total}` },
-  });
+  return new Response(stream, { headers });
 }

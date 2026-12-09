@@ -185,7 +185,7 @@
     <div class="adm-sbg" data-act="menu"></div>
     <aside class="adm-side">
       <div class="adm-sidehead"><a class="adm-brand" href="/"><span class="adm-av"><img src="/assets/avatar.jpg" alt=""></span><span>Admin</span></a><button class="adm-icon adm-sclose" data-act="menu" aria-label="Close menu">✕</button></div>
-      <div class="adm-navs">${nav("review", "🗂️", "Review CVs", todo)}${nav("cvs", "📄", "All CVs", n)}${nav("dash", "✨", "Ask Imi AI")}${nav("traffic", "📈", "Traffic")}${nav("ideas", "💡", "Innovator Board", ni)}${nav("users", "👥", "Admin users", S.users ? S.users.length : null)}</div>
+      <div class="adm-navs">${nav("review", "🗂️", "Review CVs", todo)}${nav("dash", "✨", "Ask Imi AI")}${nav("traffic", "📈", "Traffic")}${nav("ideas", "💡", "Innovator Board", ni)}${nav("users", "👥", "Admin users", S.users ? S.users.length : null)}</div>
       <div class="adm-me"><span class="adm-mav" style="--h:${hue(S.user.email)}">${esc(initials(S.user.name))}</span><div><b>${esc(S.user.name)}</b><small>${esc(S.user.email)}</small></div></div>
       <button class="adm-btn ghost sm" data-act="logout">Sign out</button>
     </aside>

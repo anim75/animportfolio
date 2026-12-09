@@ -1,4 +1,5 @@
 import { putJson, readBuffer } from "./store";
+import { claudeOnce, hasClaudeKey } from "./claude";
 
 // Reads a CV (PDF) with an AI model through Vercel AI Gateway and returns structured, filterable fields.
 
@@ -127,7 +128,22 @@ export function gatewayToken(req?: Request) {
 }
 
 export async function analysePdf(pdf: Buffer, fileName: string, token: string): Promise<CvAnalysis> {
-  if (!token) throw new Error("AI Gateway is not available for this deployment (no OIDC token).");
+  if (hasClaudeKey()) {
+    const model = process.env.ANTHROPIC_CV_MODEL || "claude-haiku-5-5";
+    const text = await claudeOnce(model, [
+      {
+        role: "user",
+        content: [
+          { type: "document", source: { type: "base64", media_type: "application/pdf", data: pdf.toString("base64") } },
+          { type: "text", text: PROMPT },
+        ],
+      },
+    ]);
+    const m = text.match(/\{[\s\S]*\}/);
+    if (!m) throw new Error("Claude did not return JSON");
+    return normalise(JSON.parse(m[0]), model);
+  }
+  if (!token) throw new Error("No AI key is set up yet. Add ANTHROPIC_API_KEY in Vercel.");
   const models = [process.env.CV_AI_MODEL || "anthropic/claude-haiku-5.5", "google/gemini-2.5-flash"];
   let last = "";
   for (const model of models) {
