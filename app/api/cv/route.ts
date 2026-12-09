@@ -9,7 +9,8 @@ import { putJson } from "@/lib/store";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
-const MAX = 4 * 1024 * 1024; // Vercel functions accept bodies up to 4.5 MB
+const MAX = 4 * 1024 * 1024;
+const ROLES = ["Product", "DCB & VAS Business"]; // Vercel functions accept bodies up to 4.5 MB
 const clean = (v: unknown, max: number) =>
   typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max) : "";
 
@@ -20,11 +21,13 @@ export async function POST(req: Request) {
 
   const name = clean(form.get("name"), 60);
   const phone = clean(form.get("phone"), 24);
+  const role = clean(form.get("role"), 40);
   const file = form.get("cv");
   const digits = phone.replace(/\D/g, "");
   if (name.length < 2) return Response.json({ error: "Please enter your name." }, { status: 400 });
   if (!/^[+\d][\d\s()-]*$/.test(phone) || digits.length < 8 || digits.length > 15)
     return Response.json({ error: "Please enter a valid phone number." }, { status: 400 });
+  if (!ROLES.includes(role)) return Response.json({ error: "Please select the role you are applying for." }, { status: 400 });
   if (!(file instanceof File) || file.size === 0) return Response.json({ error: "Please attach your CV as a PDF." }, { status: 400 });
   if (file.size > MAX) return Response.json({ error: "PDF must be 4 MB or smaller." }, { status: 400 });
 
@@ -38,7 +41,7 @@ export async function POST(req: Request) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const opts: any = { access: "private", addRandomSuffix: false };
     await put(`cvs/${id}.pdf`, buf, { ...opts, contentType: "application/pdf" });
-    await put(`cvmeta/${id}.json`, JSON.stringify({ id, ts, name, phone, file: fname, size: file.size }), { ...opts, contentType: "application/json" });
+    await put(`cvmeta/${id}.json`, JSON.stringify({ id, ts, name, phone, role, file: fname, size: file.size }), { ...opts, contentType: "application/json" });
   } catch {
     return Response.json({ error: "Upload failed, please try again." }, { status: 500 });
   }
@@ -65,7 +68,7 @@ export async function POST(req: Request) {
       await fetch(hook, {
         method: "POST",
         headers: { "content-type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ type: "cv", secret: process.env.SHEET_WEBHOOK_SECRET || "", date: new Date(ts).toISOString(), name, phone, file: fname, link, key: id }),
+        body: JSON.stringify({ type: "cv", secret: process.env.SHEET_WEBHOOK_SECRET || "", date: new Date(ts).toISOString(), name, phone, role, file: fname, link, key: id }),
         redirect: "follow",
         signal: ctrl.signal,
       });

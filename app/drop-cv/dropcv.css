@@ -58,3 +58,7 @@ html[data-theme=light] .dcv-box{box-shadow:0 30px 80px rgba(60,40,120,.12)}
   .dcv-box{padding:20px}
   .dcv-pts{margin-top:20px}
 }
+.dcv .dcv-role{width:100%;margin-bottom:14px;padding:18px 16px;border-radius:16px;border:1px solid var(--line);background-color:var(--card);color:var(--tx);font:inherit;font-size:15px;outline:none;cursor:pointer}
+.dcv .dcv-role:invalid{color:var(--mut)}
+.dcv .dcv-role:focus{border-color:var(--g2);box-shadow:0 0 0 4px rgba(145,119,199,.15)}
+.dcv .dcv-role option{background:var(--surf);color:var(--tx)}

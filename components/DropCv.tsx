@@ -3,11 +3,13 @@
 import { useRef, useState } from "react";
 
 const MAX = 4 * 1024 * 1024;
+const ROLES = ["Product", "DCB & VAS Business"];
 const kb = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 export default function DropCv() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [role, setRole] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -38,6 +40,7 @@ export default function DropCv() {
     setErr("");
     if (name.trim().length < 2) return setErr("Please enter your name.");
     if (phone.replace(/\D/g, "").length < 8) return setErr("Please enter a valid phone number.");
+    if (!role) return setErr("Please select the role you are applying for.");
     if (!file) return setErr("Please attach your CV as a PDF.");
     const fd = new FormData(e.currentTarget);
     fd.set("cv", file);
@@ -54,7 +57,7 @@ export default function DropCv() {
     }
   };
 
-  const filled = (name.trim() ? 30 : 0) + (phone.replace(/\D/g, "").length >= 8 ? 30 : 0) + (file ? 40 : 0);
+  const filled = (name.trim() ? 25 : 0) + (phone.replace(/\D/g, "").length >= 8 ? 25 : 0) + (role ? 20 : 0) + (file ? 30 : 0);
 
   return (
     <div className="dcv">
@@ -81,7 +84,8 @@ export default function DropCv() {
           <ul className="dcv-pts">
             <li><b>01</b>Your name</li>
             <li><b>02</b>Phone number</li>
-            <li><b>03</b>CV as PDF (max 4 MB)</li>
+            <li><b>03</b>Role you&apos;re applying for</li>
+            <li><b>04</b>CV as PDF (max 4 MB)</li>
           </ul>
         </div>
 
@@ -90,7 +94,7 @@ export default function DropCv() {
             <div className="dcv-done">
               <div className="dcv-check">✓</div>
               <h3>CV received, <span className="gtext">{name.trim().split(" ")[0]}</span>!</h3>
-              <p>Thanks for sharing. I&apos;ll get in touch on <b>{phone}</b> if there&apos;s a match.</p>
+              <p>Thanks for sharing. Your CV for <b>{role}</b> is in. I&apos;ll get in touch on <b>{phone}</b> if there&apos;s a match.</p>
               <a href="/" className="btn btn-glow">Back to portfolio <span className="ar">→</span></a>
             </div>
           ) : (
@@ -99,6 +103,12 @@ export default function DropCv() {
               <input type="text" name="website" tabIndex={-1} autoComplete="off" className="dcv-hp" aria-hidden="true" />
               <div className="f"><input id="cvn" name="name" placeholder=" " maxLength={60} value={name} onChange={(e) => setName(e.target.value)} required autoComplete="name" /><label htmlFor="cvn">Full name</label></div>
               <div className="f"><input id="cvp" name="phone" type="tel" inputMode="tel" placeholder=" " maxLength={24} value={phone} onChange={(e) => setPhone(e.target.value)} required autoComplete="tel" /><label htmlFor="cvp">Phone number</label></div>
+              <select name="role" className="selfull dcv-role" value={role} onChange={(e) => setRole(e.target.value)} required aria-label="Role">
+                <option value="">Select role</option>
+                {ROLES.map((r) => (
+                  <option key={r} value={r}>{r}</option>
+                ))}
+              </select>
               <div
                 className={`dcv-drop${drag ? " on" : ""}${file ? " has" : ""}`}
                 role="button"

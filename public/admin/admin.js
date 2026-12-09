@@ -52,7 +52,7 @@
   // ---------- state ----------
   const S = {
     user: null, loading: true, data: null, view: "cvs", authTab: "login",
-    f: { q: "", pos: [], exp: [], dp: "", edu: [], loc: [], gender: [], age: [], status: [], minUx: 0, minTech: 0, minBiz: 0 },
+    f: { q: "", role: [], pos: [], exp: [], dp: "", edu: [], loc: [], gender: [], age: [], status: [], minUx: 0, minTech: 0, minBiz: 0 },
     sort: "new", layout: "table", open: null, analysing: null, ideaQ: "", showFilters: false,
   };
   try { const v = JSON.parse(localStorage.getItem("ti_adm_ui2") || "{}"); if (v.layout) S.layout = v.layout; if (v.sort) S.sort = v.sort; } catch {}
@@ -66,7 +66,7 @@
     const pick = (k, d) => (ov[k] !== undefined && ov[k] !== "" && ov[k] !== null ? ov[k] : a[k] !== undefined ? a[k] : d);
     const analysed = !!cv.ai;
     const r = {
-      id: cv.id, ts: cv.ts, name: cv.name || a.name || "—", phone: cv.phone, file: cv.file, size: cv.size,
+      id: cv.id, ts: cv.ts, name: cv.name || a.name || "—", phone: cv.phone, role: cv.role || "Not selected", file: cv.file, size: cv.size,
       email: a.email || "", analysed,
       pos: pick("targetPosition", analysed ? "Other" : "Not analysed"),
       title: a.currentTitle || "", company: a.currentCompany || "",
@@ -98,6 +98,7 @@
     const q = f.q.trim().toLowerCase();
     return rs.filter((r) => {
       if (q && ![r.name, r.phone, r.email, r.pos, r.title, r.company, r.loc, r.degree, r.uni, r.skills.join(" "), r.inds.join(" "), r.note].join(" ").toLowerCase().includes(q)) return false;
+      if (skip !== "role" && f.role.length && !f.role.includes(r.role)) return false;
       if (skip !== "pos" && f.pos.length && !f.pos.includes(r.pos)) return false;
       if (skip !== "exp" && f.exp.length && !f.exp.includes(r.expBand)) return false;
       if (skip !== "dp" && f.dp && (f.dp === "yes" ? r.dp !== true : r.dp !== false)) return false;
@@ -128,7 +129,7 @@
     else out.sort((a, b) => b[1] - a[1]);
     return out;
   };
-  const activeCount = () => { const f = S.f; return f.pos.length + f.exp.length + (f.dp ? 1 : 0) + f.edu.length + f.loc.length + f.gender.length + f.age.length + f.status.length + (f.minUx ? 1 : 0) + (f.minTech ? 1 : 0) + (f.minBiz ? 1 : 0) + (f.q ? 1 : 0); };
+  const activeCount = () => { const f = S.f; return f.role.length + f.pos.length + f.exp.length + (f.dp ? 1 : 0) + f.edu.length + f.loc.length + f.gender.length + f.age.length + f.status.length + (f.minUx ? 1 : 0) + (f.minTech ? 1 : 0) + (f.minBiz ? 1 : 0) + (f.q ? 1 : 0); };
 
   // ---------- render: auth ----------
   function authView() {
@@ -205,6 +206,7 @@
     const f = S.f;
     const chips = [];
     const add = (key, v, label) => chips.push(`<button class="adm-chip on" data-act="unf" data-k="${key}" data-v="${esc(v)}">${esc(label)} ✕</button>`);
+    f.role.forEach((v) => add("role", v, `Role: ${v}`));
     f.pos.forEach((v) => add("pos", v, v));
     f.exp.forEach((v) => add("exp", v, `Exp: ${v}`));
     if (f.dp) add("dp", f.dp, f.dp === "yes" ? "Digital product ✓" : "No digital product");
@@ -232,7 +234,7 @@
     const base = allRecs();
     const f = S.f;
     const group = (key, title, opts, icon = "") => {
-      const counts = new Map(countBy(applyFilters(base, key), key === "pos" ? "pos" : key === "exp" ? "expBand" : key === "edu" ? "edu" : key === "loc" ? "loc" : key === "gender" ? "gender" : key === "age" ? "ageBand" : "status"));
+      const counts = new Map(countBy(applyFilters(base, key), key === "role" ? "role" : key === "pos" ? "pos" : key === "exp" ? "expBand" : key === "edu" ? "edu" : key === "loc" ? "loc" : key === "gender" ? "gender" : key === "age" ? "ageBand" : "status"));
       return `<div class="adm-fg"><h4>${icon} ${title}</h4><div class="adm-chips">${opts.map(([v, l]) => `<button class="adm-chip ${f[key].includes(v) ? "on" : ""}" data-act="tf" data-k="${key}" data-v="${esc(v)}">${esc(l)} <small>${counts.get(v) || 0}</small></button>`).join("")}</div></div>`;
     };
     const locs = countBy(base, "loc").map(([k]) => [k, k]).slice(0, 14);
@@ -240,7 +242,8 @@
     const slider = (k, l) => `<label class="adm-range"><span>${l} <b>${f[k] ? `≥ ${f[k]}` : "any"}</b></span><input type="range" min="0" max="10" step="1" value="${f[k]}" data-act="range" data-k="${k}"></label>`;
     return `
     <div class="adm-card adm-fpanel">
-      ${group("pos", "Target position", POSITIONS.map((p) => [p, p]), "🎯")}
+      ${group("role", "Applied for (role)", [["Product", "Product"], ["DCB & VAS Business", "DCB & VAS Business"], ["Not selected", "Not selected"]], "📌")}
+      ${group("pos", "Target position (AI)", POSITIONS.map((p) => [p, p]), "🎯")}
       <div class="adm-fg"><h4>💻 Digital product experience</h4><div class="adm-chips">
         <button class="adm-chip ${f.dp === "yes" ? "on" : ""}" data-act="dp" data-v="yes">Yes, has worked on digital products <small>${dpc.yes}</small></button>
         <button class="adm-chip ${f.dp === "no" ? "on" : ""}" data-act="dp" data-v="no">No <small>${dpc.no}</small></button></div></div>
@@ -312,7 +315,8 @@
       ${kpi("⭐", sl, "Shortlisted / interview", `${rs.filter((r) => r.status === "new").length} still to review`, 'data-act="tf" data-k="status" data-v="shortlist" data-go="1"')}
     </div>
     <div class="adm-grid">
-      ${hbars("🎯 Target position", countBy(an, "pos"), "pos", { cls: "span2", sub: "What role each candidate fits best" })}
+      ${hbars("📌 Applied for", countBy(rs, "role"), "role", { sub: "Role chosen on the Drop CV form", color: (k) => (k === "Product" ? "var(--c0)" : k === "DCB & VAS Business" ? "var(--c2)" : "var(--line2)") })}
+      ${hbars("🎯 Target position (AI)", countBy(an, "pos"), "pos", { sub: "What role each candidate fits best" })}
       ${donut("💻 Digital product experience", [["yes", an.filter((r) => r.dp === true).length], ["no", an.filter((r) => r.dp === false).length]], "dp", ["var(--c0)", "var(--line2)"], { label: (k) => (k === "yes" ? "Has worked on digital products" : "No digital product work"), sub: "Apps, platforms, SaaS, telecom VAS, fintech…" })}
       ${cols("⏳ Years of experience", EXP_BANDS.map((b) => [b, an.filter((r) => r.expBand === b).length]), "exp", { sub: "Total professional experience" })}
       ${donut("🎓 Education", countBy(an, "edu"), "edu", ["var(--c1)", "var(--c3)", "var(--line2)"])}
@@ -356,7 +360,7 @@
       <header><span class="adm-mav lg" style="--h:${hue(r.name)}">${esc(initials(r.name))}</span>
         <div class="nm"><b>${esc(r.name)}</b><small>${esc(r.title || r.degree || "—")}${r.company ? ` · ${esc(r.company)}` : ""}</small></div>
         ${r.analysed ? ring(r.fit) : '<span class="adm-pending">Not analysed</span>'}</header>
-      <div class="adm-pos">🎯 ${esc(r.pos)}</div>
+      <div class="adm-pos">📌 ${esc(r.role)}<small> · 🎯 ${esc(r.pos)}</small></div>
       <div class="adm-meta">
         <span>⏳ ${r.exp == null ? "?" : r.exp} yrs</span><span>📍 ${esc(r.loc)}</span>
         <span>🧑 ${esc(r.gender === "Unknown" ? "—" : r.gender)}${r.age ? ` · ${r.age}${r.ageEst ? "*" : ""}` : ""}</span>
@@ -374,9 +378,10 @@
 
   function table(rs) {
     const dash = '<span class="adm-dim">—</span>';
-    return `<div class="adm-card adm-tablew"><table class="adm-table"><thead><tr><th>#</th><th>Name</th><th>Phone</th><th>Received</th><th>Target position</th><th>Experience</th><th>Location</th><th>Fit</th><th>Status</th><th>CV</th></tr></thead><tbody>
+    return `<div class="adm-card adm-tablew"><table class="adm-table"><thead><tr><th>#</th><th>Name</th><th>Role</th><th>Phone</th><th>Received</th><th>Target position</th><th>Experience</th><th>Location</th><th>Fit</th><th>Status</th><th>CV</th></tr></thead><tbody>
     ${rs.map((r, i) => `<tr data-act="open" data-id="${r.id}"><td class="sc">${i + 1}</td>
       <td><div class="adm-tc"><span class="adm-mav" style="--h:${hue(r.name)}">${esc(initials(r.name))}</span><b>${esc(r.name)}</b></div></td>
+      <td>${r.role === "Not selected" ? dash : `<span class="adm-role">${esc(r.role)}</span>`}</td>
       <td><a href="tel:${esc(r.phone)}" data-stop="1">${esc(r.phone)}</a></td>
       <td>${fmtDT(r.ts)}</td>
       <td>${r.analysed ? esc(r.pos) : dash}</td>
@@ -414,7 +419,7 @@
         ${r.strengths ? `<p class="adm-pg">💪 ${esc(r.strengths)}</p>` : ""}${r.gaps ? `<p class="adm-pb">⚠️ ${esc(r.gaps)}</p>` : ""}</section>
       <section class="adm-dsec"><h3>Skill scores</h3><div class="adm-sbars big">${sbar("User Journey & UX", r.ux, "var(--c0)")}${sbar("Technical knowledge", r.tech, "var(--c1)")}${sbar("Business & Analytics", r.biz, "var(--c2)")}</div></section>
       <section class="adm-dsec"><h3>Profile</h3><div class="adm-kvs">
-        ${row("🎯 Target position", esc(r.pos))}${row("⏳ Experience", `${r.exp ?? "?"} years`)}
+        ${row("📌 Applied for", esc(r.role))}${row("🎯 Target position (AI)", esc(r.pos))}${row("⏳ Experience", `${r.exp ?? "?"} years`)}
         ${row("💻 Digital product", r.dp ? `Yes${r.dpy ? ` · ${r.dpy} yrs` : ""}` : "No")}${row("🎓 Education", esc(r.degree || "—"))}
         ${row("🏫 University", esc(r.uni || "—"))}${row("📍 Location", esc(r.loc))}
         ${row("🧑 Gender", esc(r.gender === "Unknown" ? "Not stated" : r.gender))}${row("🎂 Age", r.age ? `${r.age}${r.ageEst ? " (estimated)" : ""}` : "Unknown")}
@@ -542,7 +547,7 @@
 
   // ---------- exports ----------
   const exportRows = (rs) => rs.map((r, i) => ({
-    "#": i + 1, "Received": fmtDT(r.ts), "Name": r.name, "Phone": r.phone, "Email": r.email,
+    "#": i + 1, "Received": fmtDT(r.ts), "Name": r.name, "Role applied": r.role, "Phone": r.phone, "Email": r.email,
     "Target position": r.pos, "Current title": r.title, "Company": r.company,
     "Experience (yrs)": r.exp ?? "", "Digital product": r.dp == null ? "" : r.dp ? "Yes" : "No", "Digital product (yrs)": r.dpy || "",
     "BSc / Engineering": r.analysed ? (r.bsc ? "Yes" : "No") : "", "Bachelor": r.analysed ? (r.bachelor ? "Yes" : "No") : "", "Degree": r.degree, "University": r.uni,
@@ -650,7 +655,7 @@
     const rows = exportRows(rs);
     if (kind === "xlsx") saveFile(`CVs-${day()}.xlsx`, xlsx([{ name: "CVs", rows }, { name: "Summary", rows: summaryRows(rs) }]));
     if (kind === "csv") saveFile(`CVs-${day()}.csv`, new Blob([toCsv(rows)], { type: "text/csv;charset=utf-8" }));
-    if (kind === "md") saveFile(`CVs-${day()}.md`, new Blob([toMd("CV sorting report", rows, ["#", "Name", "Phone", "Target position", "Experience (yrs)", "Digital product", "Degree", "Location", "Gender", "Age", "UX (0-10)", "Technical (0-10)", "Business (0-10)", "Product fit (0-100)", "Status"],
+    if (kind === "md") saveFile(`CVs-${day()}.md`, new Blob([toMd("CV sorting report", rows, ["#", "Name", "Role applied", "Phone", "Target position", "Experience (yrs)", "Digital product", "Degree", "Location", "Gender", "Age", "UX (0-10)", "Technical (0-10)", "Business (0-10)", "Product fit (0-100)", "Status"],
       (r) => `## ${r["#"]}. ${r.Name}\n\n- **Target position:** ${r["Target position"]}\n- **Now:** ${r["Current title"] || "—"}${r.Company ? ` at ${r.Company}` : ""}\n- **Experience:** ${r["Experience (yrs)"]} yrs · Digital product: ${r["Digital product"] || "—"}\n- **Education:** ${r.Degree || "—"}${r.University ? `, ${r.University}` : ""}\n- **Location:** ${r.Location} · **Gender:** ${r.Gender} · **Age:** ${r.Age || "—"}\n- **Scores:** UX ${r["UX (0-10)"]} · Technical ${r["Technical (0-10)"]} · Business ${r["Business (0-10)"]} · Fit ${r["Product fit (0-100)"]}\n- **Phone:** ${r.Phone}${r.Email ? ` · ${r.Email}` : ""}\n- **Status:** ${r.Status}${r.Note ? ` — ${r.Note}` : ""}\n\n${r.Summary}\n\n[Open CV](${r["CV link"]})`)], { type: "text/markdown;charset=utf-8" }));
   }
   function downloadIdeas(kind) {
@@ -683,7 +688,7 @@
       case "dp": S.f.dp = S.f.dp === v ? "" : v; render(); break;
       case "strong": S.f[{ ux: "minUx", tech: "minTech", biz: "minBiz" }[k]] = 7; S.view = "cvs"; render(); window.scrollTo(0, 0); break;
       case "unf": if (k === "q") S.f.q = ""; else if (k === "dp") S.f.dp = ""; else if (k.startsWith("min")) S.f[k] = 0; else toggleIn(S.f[k], v); render(); break;
-      case "clearf": S.f = { q: "", pos: [], exp: [], dp: "", edu: [], loc: [], gender: [], age: [], status: [], minUx: 0, minTech: 0, minBiz: 0 }; render(); break;
+      case "clearf": S.f = { q: "", role: [], pos: [], exp: [], dp: "", edu: [], loc: [], gender: [], age: [], status: [], minUx: 0, minTech: 0, minBiz: 0 }; render(); break;
       case "layout": S.layout = v; saveUi(); render(); break;
       case "open": S.open = el.dataset.id; render(); break;
       case "close": S.open = null; render(); break;
