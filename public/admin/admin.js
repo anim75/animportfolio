@@ -51,7 +51,7 @@
 
   // ---------- state ----------
   const S = {
-    user: null, loading: true, data: null, view: "review", authTab: "login", rRole: "all", rBucket: "new", rIdx: 0, rMode: "list", anim: true, slideDir: "",
+    user: null, loading: true, data: null, view: "review", authTab: "login", rRole: "all", rBucket: "new", rIdx: 0, rMode: "slides", anim: true, slideDir: "",
     f: { q: "", role: [], pos: [], exp: [], dp: "", edu: [], loc: [], gender: [], age: [], status: [], minUx: 0, minTech: 0, minBiz: 0 },
     sort: "new", layout: "table", open: null, analysing: null, ideaQ: "", showFilters: false,
   };
@@ -476,11 +476,11 @@
     if (S.rMode === "list") {
       const rm = S.rBucket !== "new";
       return `${head}<div class="rv-list">${list.map((x, i) => `<div class="rv-row" role="button" tabindex="0" data-act="rvgo" data-v="${i}" style="--d:${Math.min(i, 12) * 30}ms"><span class="adm-mav" style="--h:${hue(x.name)}">${esc(initials(x.name))}</span><span class="nm"><b>${esc(x.name)}</b><small>${esc(x.role)} · ${fmtDT(x.ts)}</small></span>${x.analysed ? ring(x.fit, 34) : ""}
-        ${rm ? "" : `<span class="rv-quick"><button class="rv-q q-s" data-act="rvset" data-v="shortlist" data-id="${x.id}" title="Shortlist">✓</button><button class="rv-q q-w" data-act="rvset" data-v="waiting" data-id="${x.id}" title="Waiting">⏳</button><button class="rv-q q-r" data-act="rvset" data-v="reject" data-id="${x.id}" title="Reject">✕</button></span>`}
+        ${rm ? "" : `<span class="rv-quick"><button class="rv-q q-s" data-act="rvset" data-v="shortlist" data-id="${x.id}" title="Shortlist" aria-label="Shortlist"><span class="ic">✓</span><i class="spark"></i></button><button class="rv-q q-w" data-act="rvset" data-v="waiting" data-id="${x.id}" title="Waiting" aria-label="Waiting"><span class="ic">⏳</span><i class="spark"></i></button><button class="rv-q q-r" data-act="rvset" data-v="reject" data-id="${x.id}" title="Reject" aria-label="Reject"><span class="ic">✕</span><i class="spark"></i></button></span>`}
         ${rm ? `<button class="rv-x" data-act="rvset" data-v="new" data-id="${x.id}" title="Remove from ${bname}" aria-label="Remove from ${bname}">✕</button>` : ""}</div>`).join("")}</div>`;
     }
     const st = bucketOf(r);
-    const act = (k, i, l) => `<button class="rv-act a-${k} ${st === k ? "on" : ""}" data-act="rvset" data-v="${k}" data-id="${r.id}"><span>${i}</span><b>${l}</b></button>`;
+    const act = (k, i, l) => `<button class="rv-act a-${k} ${st === k ? "on" : ""}" data-act="rvset" data-v="${k}" data-id="${r.id}" title="${l}" aria-label="${l}"><span class="ic">${i}</span><i class="spark"></i></button>`;
     const actions = `${act("shortlist", "✓", "Shortlist")}${act("waiting", "⏳", "Waiting")}${act("reject", "✕", "Reject")}${st !== "new" ? act("new", "↩", "To review") : ""}`;
     const info = r.analysed ? `<div class="rv-ai"><div class="rv-chips"><span>🎯 ${esc(r.pos)}</span><span>⏳ ${r.exp ?? "?"} yrs</span>${r.loc !== "Unknown" ? `<span>📍 ${esc(r.loc)}</span>` : ""}${r.dp ? "<span>💻 Digital product</span>" : ""}${r.bsc ? "<span>🎓 BSc</span>" : ""}</div>${r.summary ? `<p>${esc(r.summary)}</p>` : ""}</div>` : "";
     return `${head}
