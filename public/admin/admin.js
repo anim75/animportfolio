@@ -449,6 +449,7 @@
 
   // ---------- review (slide by slide) ----------
   const BUCKETS = [["new", "To review", "📥"], ["shortlist", "Shortlisted", "✓"], ["waiting", "Waiting", "⏳"], ["reject", "Rejected", "✕"]];
+  const ICON = {"✓": "<svg viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg>", "⏳": "<svg viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 3h10M7 21h10M8 3c0 5 8 6 8 9s-8 4-8 9M16 3c0 5-8 6-8 9s8 4 8 9\"/></svg>", "✕": "<svg viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\"><path d=\"M6.5 6.5l11 11M17.5 6.5l-11 11\"/></svg>"};
   const bucketOf = (r) => (r.status === "rejected" ? "reject" : r.status === "maybe" ? "waiting" : ["shortlist", "interview", "hired"].includes(r.status) ? "shortlist" : "new");
   const BUCKET_STATUS = { new: "new", shortlist: "shortlist", waiting: "maybe", reject: "rejected" };
   const roleMatch = (r) => S.rRole === "all" || r.role === S.rRole;
@@ -476,12 +477,12 @@
     if (S.rMode === "list") {
       const rm = S.rBucket !== "new";
       return `${head}<div class="rv-list">${list.map((x, i) => `<div class="rv-row" role="button" tabindex="0" data-act="rvgo" data-v="${i}" style="--d:${Math.min(i, 12) * 30}ms"><span class="adm-mav" style="--h:${hue(x.name)}">${esc(initials(x.name))}</span><span class="nm"><b>${esc(x.name)}</b><small>${esc(x.role)} · ${fmtDT(x.ts)}</small></span>${x.analysed ? ring(x.fit, 34) : ""}
-        ${rm ? "" : `<span class="rv-quick"><button class="rv-q q-s" data-act="rvset" data-v="shortlist" data-id="${x.id}" title="Shortlist" aria-label="Shortlist"><span class="ic">✓</span><i class="spark"></i></button><button class="rv-q q-w" data-act="rvset" data-v="waiting" data-id="${x.id}" title="Waiting" aria-label="Waiting"><span class="ic">⏳</span><i class="spark"></i></button><button class="rv-q q-r" data-act="rvset" data-v="reject" data-id="${x.id}" title="Reject" aria-label="Reject"><span class="ic">✕</span><i class="spark"></i></button></span>`}
+        ${rm ? "" : `<span class="rv-quick"><button class="rv-q q-s" data-act="rvset" data-v="shortlist" data-id="${x.id}" title="Shortlist" aria-label="Shortlist"><span class="ic">${ICON["✓"]}</span><i class="spark"></i></button><button class="rv-q q-w" data-act="rvset" data-v="waiting" data-id="${x.id}" title="Waiting" aria-label="Waiting"><span class="ic">${ICON["⏳"]}</span><i class="spark"></i></button><button class="rv-q q-r" data-act="rvset" data-v="reject" data-id="${x.id}" title="Reject" aria-label="Reject"><span class="ic">${ICON["✕"]}</span><i class="spark"></i></button></span>`}
         ${rm ? `<button class="rv-x" data-act="rvset" data-v="new" data-id="${x.id}" title="Remove from ${bname}" aria-label="Remove from ${bname}">✕</button>` : ""}</div>`).join("")}</div>`;
     }
     const st = bucketOf(r);
     const act = (k, i, l) => `<button class="rv-act a-${k} ${st === k ? "on" : ""}" data-act="rvset" data-v="${k}" data-id="${r.id}" title="${l}" aria-label="${l}"><span class="ic">${i}</span><i class="spark"></i></button>`;
-    const actions = `${act("shortlist", "✓", "Shortlist")}${act("waiting", "⏳", "Waiting")}${act("reject", "✕", "Reject")}${st !== "new" ? act("new", "↩", "To review") : ""}`;
+    const actions = `${act("shortlist", ICON["✓"], "Shortlist")}${act("waiting", ICON["⏳"], "Waiting")}${act("reject", ICON["✕"], "Reject")}${st !== "new" ? act("new", "↩", "To review") : ""}`;
     const info = r.analysed ? `<div class="rv-ai"><div class="rv-chips"><span>🎯 ${esc(r.pos)}</span><span>⏳ ${r.exp ?? "?"} yrs</span>${r.loc !== "Unknown" ? `<span>📍 ${esc(r.loc)}</span>` : ""}${r.dp ? "<span>💻 Digital product</span>" : ""}${r.bsc ? "<span>🎓 BSc</span>" : ""}</div>${r.summary ? `<p>${esc(r.summary)}</p>` : ""}</div>` : "";
     return `${head}
     <div class="rv-wrap">
@@ -498,7 +499,7 @@
         <p class="rv-keys">Keyboard: ← → to move · S shortlist · W waiting · R reject</p>
       </aside>
     </div>
-    <div class="rv-bar"><button class="rv-arrow" data-act="rvprev" ${S.rIdx ? "" : "disabled"} aria-label="Previous CV">‹</button>${act("shortlist", "✓", "Shortlist")}${act("waiting", "⏳", "Waiting")}${act("reject", "✕", "Reject")}<button class="rv-arrow" data-act="rvnext" ${S.rIdx < list.length - 1 ? "" : "disabled"} aria-label="Next CV">›</button></div>`;
+    <div class="rv-bar"><button class="rv-arrow" data-act="rvprev" ${S.rIdx ? "" : "disabled"} aria-label="Previous CV">‹</button>${act("shortlist", ICON["✓"], "Shortlist")}${act("waiting", ICON["⏳"], "Waiting")}${act("reject", ICON["✕"], "Reject")}<button class="rv-arrow" data-act="rvnext" ${S.rIdx < list.length - 1 ? "" : "disabled"} aria-label="Next CV">›</button></div>`;
   }
 
   // PDF pages rendered with pdf.js (works on phones, where PDFs in frames often fail)
