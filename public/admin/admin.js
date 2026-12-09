@@ -497,7 +497,7 @@
         <p class="rv-keys">Keyboard: ← → to move · S shortlist · W waiting · R reject</p>
       </aside>
     </div>
-    <div class="rv-bar"><button class="rv-arrow" data-act="rvprev" ${S.rIdx ? "" : "disabled"} aria-label="Previous CV">‹</button>${act("shortlist", "⭐", "Shortlist")}${act("waiting", "⏳", "Wait")}${act("reject", "✕", "Reject")}<button class="rv-arrow" data-act="rvnext" ${S.rIdx < list.length - 1 ? "" : "disabled"} aria-label="Next CV">›</button></div>`;
+    <div class="rv-bar"><button class="rv-arrow" data-act="rvprev" ${S.rIdx ? "" : "disabled"} aria-label="Previous CV">‹</button>${act("shortlist", "⭐", "Shortlist")}${act("waiting", "⏳", "Waiting")}${act("reject", "✕", "Reject")}<button class="rv-arrow" data-act="rvnext" ${S.rIdx < list.length - 1 ? "" : "disabled"} aria-label="Next CV">›</button></div>`;
   }
 
   // PDF pages rendered with pdf.js (works on phones, where PDFs in frames often fail)
