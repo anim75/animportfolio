@@ -465,3 +465,20 @@ body.adm-lock{overflow:hidden}
   .ai-panel.open .ai-box{transform:none}
   .ai-inline{flex-direction:column}
 }
+
+/* ===== Ask Imi AI page ===== */
+.ai-logo,.ai-orb{font-family:var(--disp);font-weight:800}
+.imi-page{display:flex;flex-direction:column;height:calc(100dvh - 150px);min-height:460px;border:1px solid var(--line);border-radius:24px;background:linear-gradient(160deg,rgba(124,108,240,.08),transparent 40%),var(--surf);overflow:hidden;padding:0}
+.imi-page .ai-msgs{padding:22px clamp(14px,3vw,40px)}
+.imi-page .ai-m{max-width:min(760px,92%)}
+.imi-page .ai-hello{max-width:640px;margin:auto;padding:30px 6px}
+.imi-page .ai-hello .ai-sugs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.imi-page .ai-form{padding:14px clamp(12px,3vw,40px) 16px;background:transparent}
+.imi-page .ai-form textarea{padding:14px 18px;font-size:15.5px;border-radius:20px}
+.imi-page .ai-send{width:50px;height:50px;flex-basis:50px}
+.imi-note{margin:14px clamp(14px,3vw,40px) 0;padding:10px 14px;border-radius:14px;background:rgba(245,177,76,.1);border:1px solid rgba(245,177,76,.3);font-size:13.5px;color:var(--mut)}
+.ai-who{display:block;font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--c0);margin-bottom:4px}
+@media (max-width:900px){
+  .imi-page{height:calc(100dvh - 175px);min-height:380px;border-radius:20px}
+  .imi-page .ai-hello .ai-sugs{grid-template-columns:1fr}
+}

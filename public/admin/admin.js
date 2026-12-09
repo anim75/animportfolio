@@ -172,7 +172,7 @@
   const field = (name, label, type, ac) => `<label class="adm-field"><span>${label}</span><input name="${name}" type="${type}" autocomplete="${ac}" required ${type === "password" && name === "password" ? 'minlength="8"' : ""}></label>`;
 
   // ---------- render: shell ----------
-  const VIEW_TITLES = { review: "Review CVs", cvs: "All CVs", dash: "Dashboard", traffic: "Traffic", ideas: "Innovator Board", users: "Admin users" };
+  const VIEW_TITLES = { review: "Review CVs", cvs: "All CVs", dash: "Ask Imi AI", traffic: "Traffic", ideas: "Innovator Board", users: "Admin users" };
   function shell(inner) {
     const n = S.data ? S.data.cvs.length : 0;
     const ni = S.data ? S.data.ideas.length : 0;
@@ -185,7 +185,7 @@
     <div class="adm-sbg" data-act="menu"></div>
     <aside class="adm-side">
       <div class="adm-sidehead"><a class="adm-brand" href="/"><span class="adm-av"><img src="/assets/avatar.jpg" alt=""></span><span>Admin</span></a><button class="adm-icon adm-sclose" data-act="menu" aria-label="Close menu">✕</button></div>
-      <div class="adm-navs">${nav("review", "🗂️", "Review CVs", todo)}${nav("cvs", "📄", "All CVs", n)}${nav("dash", "📊", "Dashboard")}${nav("traffic", "📈", "Traffic")}${nav("ideas", "💡", "Innovator Board", ni)}${nav("users", "👥", "Admin users", S.users ? S.users.length : null)}</div>
+      <div class="adm-navs">${nav("review", "🗂️", "Review CVs", todo)}${nav("cvs", "📄", "All CVs", n)}${nav("dash", "✨", "Ask Imi AI")}${nav("traffic", "📈", "Traffic")}${nav("ideas", "💡", "Innovator Board", ni)}${nav("users", "👥", "Admin users", S.users ? S.users.length : null)}</div>
       <div class="adm-me"><span class="adm-mav" style="--h:${hue(S.user.email)}">${esc(initials(S.user.name))}</span><div><b>${esc(S.user.name)}</b><small>${esc(S.user.email)}</small></div></div>
       <button class="adm-btn ghost sm" data-act="logout">Sign out</button>
     </aside>
@@ -289,55 +289,19 @@
   // ---------- dashboard ----------
   function dashView() {
     const all = allRecs();
-    const rs = applyFilters(all);
-    const an = rs.filter((r) => r.analysed);
-    const week = Date.now() - 7 * 864e5;
-    const kpi = (ic, v, l, sub, act = "") => `<div class="adm-kpi" ${act}><span class="ic">${ic}</span><b>${v}</b><span class="l">${l}</span>${sub ? `<small>${sub}</small>` : ""}</div>`;
-    const dpYes = an.filter((r) => r.dp).length;
-    const bsc = an.filter((r) => r.bsc).length;
-    const sl = rs.filter((r) => ["shortlist", "interview", "hired"].includes(r.status)).length;
-    const strong = (k) => an.filter((r) => r[k] >= 7).length;
-
-    // timeline: last 14 days
-    const days = [];
-    for (let i = 13; i >= 0; i--) {
-      const d = new Date(Date.now() - i * 864e5);
-      const key = d.toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" });
-      days.push([d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "Asia/Dhaka" }), rs.filter((r) => new Date(r.ts).toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" }) === key).length]);
-    }
-    const top = an.slice().sort(SORTS.fit[1]).slice(0, 6);
-    const skillAvg = [["User Journey & UX", avg(an.map((r) => r.ux))], ["Technical knowledge", avg(an.map((r) => r.tech))], ["Business & Analytics", avg(an.map((r) => r.biz))]];
-
+    const pending = all.filter((r) => !r.analysed).length;
+    const note = S.analysing
+      ? `<div class="imi-note">🤖 Reading CVs… ${S.analysing.done} of ${S.analysing.total} done</div>`
+      : pending
+        ? `<div class="imi-note">📄 ${pending} CV${pending > 1 ? "s are" : " is"} not analysed yet, so Imi can’t see what’s inside ${pending > 1 ? "them" : "it"}. <button class="adm-link" data-act="analyse">Analyse now</button></div>`
+        : "";
     return `
-    ${topbar(`Hi ${esc(S.user.name.split(" ")[0])} 👋`, "Here’s your hiring picture. Tap any bar to filter — everything updates instantly.")}
-    ${analyseBanner(all)}
-    ${aiCard()}
-    ${filterBar(rs)}
-    <div class="adm-kpis">
-      ${kpi("📄", rs.length, "CVs received", `${rs.filter((r) => r.ts > week).length} this week`, 'data-act="view" data-v="cvs"')}
-      ${kpi("💻", `${pct(dpYes, an.length)}%`, "Digital product experience", `${dpYes} of ${an.length} analysed`, 'data-act="dp" data-v="yes" data-go="1"')}
-      ${kpi("⏳", `${avg(an.map((r) => r.exp)).toFixed(1)} yrs`, "Average experience", `${an.filter((r) => r.exp >= 3).length} with 3+ years`)}
-      ${kpi("🎓", `${pct(bsc, an.length)}%`, "BSc / Engineering grads", `${bsc} candidates`, 'data-act="tf" data-k="edu" data-v="BSc / Engineering" data-go="1"')}
-      ${kpi("🏆", top[0] ? top[0].fit : 0, "Best product-fit score", top[0] ? esc(top[0].name) : "—", top[0] ? `data-act="open" data-id="${top[0].id}"` : "")}
-      ${kpi("⭐", sl, "Shortlisted / interview", `${rs.filter((r) => r.status === "new").length} still to review`, 'data-act="tf" data-k="status" data-v="shortlist" data-go="1"')}
-    </div>
-    <div class="adm-grid">
-      ${hbars("📌 Applied for", countBy(rs, "role"), "role", { sub: "Role chosen on the Drop CV form", color: (k) => (k === "Product" ? "var(--c0)" : k === "DCB & VAS Business" ? "var(--c2)" : "var(--line2)") })}
-      ${hbars("🎯 Target position (AI)", countBy(an, "pos"), "pos", { sub: "What role each candidate fits best" })}
-      ${donut("💻 Digital product experience", [["yes", an.filter((r) => r.dp === true).length], ["no", an.filter((r) => r.dp === false).length]], "dp", ["var(--c0)", "var(--line2)"], { label: (k) => (k === "yes" ? "Has worked on digital products" : "No digital product work"), sub: "Apps, platforms, SaaS, telecom VAS, fintech…" })}
-      ${cols("⏳ Years of experience", EXP_BANDS.map((b) => [b, an.filter((r) => r.expBand === b).length]), "exp", { sub: "Total professional experience" })}
-      ${donut("🎓 Education", countBy(an, "edu"), "edu", ["var(--c1)", "var(--c3)", "var(--line2)"])}
-      ${donut("🧑 Gender", countBy(an, "gender"), "gender", ["var(--c0)", "var(--c4)", "var(--line2)"], { label: (k) => (k === "Unknown" ? "Not stated" : k) })}
-      ${cols("🎂 Age groups", AGE_BANDS.map((b) => [b, an.filter((r) => r.ageBand === b).length]), "age", { sub: "From date of birth, or estimated from study years" })}
-      ${hbars("📍 Location", countBy(an, "loc").slice(0, 8), "loc", { color: () => "var(--c2)" })}
-      <section class="adm-card adm-chart"><h3>🧠 Skill strength (average)</h3><p class="adm-cs">Scored 0–10 by AI from each CV</p>
-        <div class="adm-skillavg">${skillAvg.map(([l, v], i) => `<div><span class="l">${l}</span><span class="t"><i style="width:${v * 10}%;--c:var(--c${i})"></i></span><b>${v.toFixed(1)}</b></div>`).join("")}</div>
-        <div class="adm-strong">${[["ux", "UX"], ["tech", "Technical"], ["biz", "Business"]].map(([k, l]) => `<button data-act="strong" data-k="${k}"><b>${strong(k)}</b><small>strong in ${l} (7+)</small></button>`).join("")}</div></section>
-      ${cols("📅 CVs per day (last 14 days)", days, null, { cls: "span2" })}
-      <section class="adm-card adm-chart"><h3>🏆 Top candidates</h3><p class="adm-cs">Highest product-fit score</p>
-        <div class="adm-top5">${top.map((r, i) => `<button data-act="open" data-id="${r.id}"><span class="rk">${i + 1}</span><span class="adm-mav" style="--h:${hue(r.name)}">${esc(initials(r.name))}</span><span class="nm"><b>${esc(r.name)}</b><small>${esc(r.pos)} · ${r.exp ?? "?"} yrs</small></span>${ring(r.fit, 38)}</button>`).join("") || '<p class="adm-empty">Analyse CVs to see rankings</p>'}</div>
-        <button class="adm-link" data-act="view" data-v="cvs">See all CVs →</button></section>
-    </div>`;
+    ${topbar("Ask Imi AI", "Your AI hiring analyst — ask anything about your CVs, ideas and website traffic.")}
+    <section class="imi-page">
+      ${note}
+      <div class="ai-msgs" id="aiMsgsInline"></div>
+      <form class="ai-form" id="aiFormInline"><textarea id="aiInInline" rows="1" placeholder="Ask Imi about candidates, ideas or traffic…"></textarea><button class="ai-send" type="submit" aria-label="Send">➤</button></form>
+    </section>`;
   }
 
   const ring = (v, size = 46) => `<span class="adm-ring" style="--v:${v};--s:${size}px;--c:${v >= 75 ? "var(--good)" : v >= 50 ? "var(--c0)" : v >= 30 ? "var(--warn)" : "var(--bad)"}"><b>${v}</b></span>`;
@@ -544,14 +508,14 @@
     if (aiEl) return;
     aiFab = document.createElement("button");
     aiFab.className = "ai-fab";
-    aiFab.innerHTML = '<span class="ai-spark">✨</span><b>Ask Claude</b>';
+    aiFab.innerHTML = '<span class="ai-spark">✨</span><b>Ask Imi</b>';
     aiFab.onclick = () => aiToggle(true);
     aiEl = document.createElement("div");
     aiEl.className = "ai-panel adm";
     aiEl.innerHTML = `<div class="ai-bg" data-ai="close"></div><div class="ai-box">
-      <header><span class="ai-logo">✨</span><div><b>Claude assistant</b><small>Knows every CV, idea and visit</small></div><button class="adm-icon" data-ai="clear" title="New chat">↺</button><button class="adm-icon" data-ai="close" aria-label="Close">✕</button></header>
+      <header><span class="ai-logo">I</span><div><b>Imi</b><small>Your AI hiring analyst</small></div><button class="adm-icon" data-ai="clear" title="New chat">↺</button><button class="adm-icon" data-ai="close" aria-label="Close">✕</button></header>
       <div class="ai-msgs" id="aiMsgs"></div>
-      <form class="ai-form" id="aiForm"><textarea id="aiIn" rows="1" placeholder="Ask about candidates, ideas or traffic…"></textarea><button class="ai-send" type="submit" aria-label="Send">➤</button></form>
+      <form class="ai-form" id="aiForm"><textarea id="aiIn" rows="1" placeholder="Ask Imi about candidates, ideas or traffic…"></textarea><button class="ai-send" type="submit" aria-label="Send">➤</button></form>
     </div>`;
     document.body.appendChild(aiFab);
     document.body.appendChild(aiEl);
@@ -574,18 +538,19 @@
     if (open) setTimeout(() => aiEl.querySelector("#aiIn").focus(), 250);
   }
   function aiDraw() {
-    const box = aiEl.querySelector("#aiMsgs");
-    if (!AI.msgs.length) {
-      box.innerHTML = `<div class="ai-hello"><div class="ai-orb">✨</div><h3>Hi ${esc(S.user ? S.user.name.split(" ")[0] : "")}, what do you want to know?</h3><p>I can rank candidates, compare people, find skills and summarise your website traffic.</p><div class="ai-sugs">${SUGGEST.map((q) => `<button data-ai="ask" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div></div>`;
-      return;
+    const html = !AI.msgs.length
+      ? `<div class="ai-hello"><div class="ai-orb">I</div><h3>Hi ${esc(S.user ? S.user.name.split(" ")[0] : "")}, I’m Imi 👋</h3><p>I can rank candidates, compare people, find skills and summarise your website traffic. What do you want to know?</p><div class="ai-sugs">${SUGGEST.map((q) => `<button data-ai="ask" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div></div>`
+      : AI.msgs.map((m) => (m.role === "user" ? `<div class="ai-m me">${esc(m.content)}</div>` : `<div class="ai-m bot"><span class="ai-who">Imi</span>${m.content ? md(m.content) : '<span class="ai-dots"><i></i><i></i><i></i></span>'}${m.err ? `<p class="ai-err">${esc(m.err)}</p>` : ""}</div>`)).join("");
+    for (const box of [aiEl && aiEl.querySelector("#aiMsgs"), document.getElementById("aiMsgsInline")]) {
+      if (!box) continue;
+      box.innerHTML = html;
+      box.scrollTop = box.scrollHeight;
     }
-    box.innerHTML = AI.msgs.map((m) => (m.role === "user" ? `<div class="ai-m me">${esc(m.content)}</div>` : `<div class="ai-m bot">${m.content ? md(m.content) : '<span class="ai-dots"><i></i><i></i><i></i></span>'}${m.err ? `<p class="ai-err">${esc(m.err)}</p>` : ""}</div>`)).join("");
-    box.scrollTop = box.scrollHeight;
   }
   async function aiAsk(q) {
     if (AI.busy) return;
     aiMount();
-    aiToggle(true);
+    if (S.view !== "dash") aiToggle(true);
     AI.msgs.push({ role: "user", content: q });
     const bot = { role: "assistant", content: "" };
     AI.msgs.push(bot);
@@ -602,11 +567,7 @@
     AI.busy = false;
     aiDraw();
   }
-  function aiCard() {
-    return `<section class="adm-card ai-card"><div class="ai-ch"><span class="ai-logo">✨</span><div><h3>Ask Claude to analyse your candidates</h3><p>Rank, compare, find skills or summarise — in plain English.</p></div></div>
-      <form class="ai-inline" id="aiInline"><input id="aiInlineQ" placeholder="e.g. Who are the best 5 for DCB & VAS Business?"><button class="adm-btn pri sm" type="submit">Ask ✨</button></form>
-      <div class="ai-sugs">${SUGGEST.slice(0, 4).map((q) => `<button type="button" data-act="aiask" data-v="${esc(q)}">${esc(q)}</button>`).join("")}</div></section>`;
-  }
+
 
   // ---------- review (slide by slide) ----------
   const BUCKETS = [["new", "To review", "📥"], ["shortlist", "Shortlisted", "⭐"], ["waiting", "Waiting", "⏳"], ["reject", "Rejected", "✕"]];
@@ -780,13 +741,15 @@
     if (S.loading) { root.innerHTML = `<div class="adm-boot"><span class="adm-spin"></span> Loading…</div>`; return; }
     if (!S.user) { root.className = "adm"; root.innerHTML = authView(); if (aiFab) { aiFab.classList.add("hide"); aiToggle(false); } return; }
     root.className = root.className.includes("menu-open") ? "adm in menu-open" : "adm in";
-    aiMount(); aiFab.classList.toggle("hide", AI.open);
+    aiMount(); aiFab.classList.toggle("hide", AI.open || S.view === "dash");
+    if (S.view === "dash" && AI.open) aiToggle(false);
     if (!S.data) { root.innerHTML = shell(`<div class="adm-boot"><span class="adm-spin"></span> Loading CVs and ideas…</div>`); return; }
     const v = S.view === "review" ? reviewView() : S.view === "cvs" ? cvsView() : S.view === "ideas" ? ideasView() : S.view === "users" ? usersView() : S.view === "traffic" ? trafficView() : dashView();
     const fq = document.activeElement && document.activeElement.id;
     const selStart = document.activeElement && document.activeElement.selectionStart;
     root.innerHTML = shell(v);
     if (S.view === "review" && S.rMode === "slides") mountPdf();
+    if (S.view === "dash") aiDraw();
     document.body.classList.toggle("adm-lock", !!S.open);
     if (fq === "fq" || fq === "iq") { const el = $("#" + fq); if (el) { el.focus(); try { el.setSelectionRange(selStart, selStart); } catch {} } }
     window.scrollTo(0, y);
@@ -954,6 +917,10 @@
   function toggleIn(arr, v) { const i = arr.indexOf(v); if (i >= 0) arr.splice(i, 1); else arr.push(v); }
 
   root.addEventListener("click", async (e) => {
+    const aiq = e.target.closest("[data-ai=ask]");
+    if (aiq) { aiAsk(aiq.dataset.q); return; }
+    const cvc = e.target.closest("[data-cv]");
+    if (cvc && S.data && S.data.cvs.some((x) => x.id === cvc.dataset.cv)) { S.open = cvc.dataset.cv; render(); return; }
     const stop = e.target.closest("[data-stop]");
     if (stop) return;
     const el = e.target.closest("[data-act]");
@@ -1005,6 +972,7 @@
 
   root.addEventListener("input", (e) => {
     const t = e.target;
+    if (t.id === "aiInInline") { t.style.height = "auto"; t.style.height = Math.min(160, t.scrollHeight) + "px"; return; }
     if (t.id === "fq") { S.f.q = t.value; clearTimeout(t._d); t._d = setTimeout(render, 180); }
     if (t.id === "iq") { S.ideaQ = t.value; clearTimeout(t._d); t._d = setTimeout(render, 180); }
     if (t.dataset.act === "range") { S.f[t.dataset.k] = Number(t.value); const b = t.parentElement.querySelector("b"); if (b) b.textContent = t.value === "0" ? "any" : `≥ ${t.value}`; clearTimeout(t._d); t._d = setTimeout(render, 250); }
@@ -1020,7 +988,7 @@
     const form = e.target;
     const fd = Object.fromEntries(new FormData(form).entries());
     const btn = form.querySelector('button[type="submit"]');
-    if (form.id === "aiInline") { const q = $("#aiInlineQ").value.trim(); if (q) aiAsk(q); return; }
+    if (form.id === "aiFormInline") { const t = $("#aiInInline"); const q = t.value.trim(); if (q) { t.value = ""; t.style.height = "auto"; aiAsk(q); } return; }
     if (form.id === "authForm") {
       const err = $("#authErr");
       err.textContent = "";
@@ -1055,6 +1023,7 @@
     }
   });
 
+  root.addEventListener("keydown", (e) => { if (e.target.id === "aiInInline" && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#aiFormInline").requestSubmit(); } });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { if (S.open) { S.open = null; render(); } root.classList.remove("menu-open"); return; }
     if (S.view !== "review" || S.rMode !== "slides" || S.open || !S.user || /input|textarea|select/i.test((e.target.tagName || ""))) return;

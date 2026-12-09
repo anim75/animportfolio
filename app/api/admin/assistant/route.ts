@@ -3,7 +3,7 @@ import { gatewayToken } from "@/lib/analyze";
 import { loadCvs, loadIdeas, loadViews } from "@/lib/admindata";
 import { pendingViews } from "@/lib/traffic";
 
-// Claude assistant for the admin panel: answers questions about CVs, ideas and traffic. Streams plain text.
+// Imi, the AI assistant for the admin panel: answers questions about CVs, ideas and traffic. Streams plain text.
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
@@ -52,7 +52,7 @@ async function context() {
   return { text: `TODAY (Asia/Dhaka): ${day(Date.now())}\n\n## CVs (${cvs.length}, newest first)\n${lines.join("\n")}\n\n## Innovator Board ideas (${ideas.length})\n${ideaLines.join("\n")}\n\n## Website traffic, last 30 days\n${JSON.stringify(traffic)}`, analysed: cvs.filter((c) => c.ai).length, total: cvs.length };
 }
 
-const SYSTEM = `You are Claude, the hiring and analytics assistant inside Tanjim Imtial's private admin panel. Tanjim is a Product Manager at Edison Group (MoMagic / Edison Communication) in Dhaka, hiring for two tracks: "Product" and "DCB & VAS Business" (direct carrier billing and telecom value-added services).
+const SYSTEM = `You are Imi, the AI hiring and analytics assistant inside Tanjim Imtial's private admin panel. Introduce yourself as Imi if asked who you are. Tanjim is a Product Manager at Edison Group (MoMagic / Edison Communication) in Dhaka, hiring for two tracks: "Product" and "DCB & VAS Business" (direct carrier billing and telecom value-added services).
 
 You get the full data below: every CV (with AI-extracted fields when analysed, plus Tanjim's own status/rating/notes), Innovator Board ideas, and website traffic.
 
