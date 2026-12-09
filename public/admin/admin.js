@@ -1,0 +1,737 @@
+/* Tanjim Imtial — Admin panel (CV sorting & analysis, Innovator Board).
+   Plain JS, renders into #adm. Data comes from /api/admin/* (cookie session). */
+(() => {
+  "use strict";
+  const root = document.getElementById("adm");
+  if (!root) return;
+
+  // ---------- helpers ----------
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const fmtDate = (ts) => new Date(ts).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Dhaka" });
+  const fmtDT = (ts) => new Date(ts).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dhaka" });
+  const initials = (n) => String(n || "?").split(/\s+/).filter((w) => /[A-Za-z]/.test(w[0] || "")).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+  const titleCase = (s) => String(s || "").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+  const hue = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+
+  async function api(path, opts = {}) {
+    const r = await fetch(path, { credentials: "same-origin", headers: opts.body ? { "content-type": "application/json" } : {}, ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 && path !== "/api/admin/auth") { S.user = null; render(); throw new Error(j.error || "Please sign in."); }
+    if (!r.ok) throw new Error(j.error || `Request failed (${r.status})`);
+    return j;
+  }
+
+  let toastT;
+  function toast(msg, kind = "") {
+    let t = $("#admToast");
+    if (!t) { t = document.createElement("div"); t.id = "admToast"; document.body.appendChild(t); }
+    t.className = `adm-toast show ${kind}`;
+    t.textContent = msg;
+    clearTimeout(toastT);
+    toastT = setTimeout(() => t.classList.remove("show"), 3200);
+  }
+
+  // ---------- constants ----------
+  const STATUSES = [
+    ["new", "New", "🆕"], ["shortlist", "Shortlisted", "⭐"], ["maybe", "Maybe", "🤔"],
+    ["interview", "Interview", "📞"], ["hired", "Hired", "🎉"], ["rejected", "Not a fit", "✕"],
+  ];
+  const STATUS_LABEL = Object.fromEntries(STATUSES.map(([k, l, i]) => [k, `${i} ${l}`]));
+  const POSITIONS = ["Product Manager", "Associate Product Manager", "Product Owner", "Product Designer / UI-UX", "Business Analyst", "Data Analyst", "Software Engineer", "QA / Testing", "Project Manager", "Growth / Digital Marketing", "Business Operations", "Sales / Key Account", "Other"];
+  const EXP_BANDS = ["Under 1 yr", "1–2 yrs", "3–5 yrs", "6–9 yrs", "10+ yrs"];
+  const AGE_BANDS = ["Under 22", "22–25", "26–30", "31–35", "36+", "Unknown"];
+  const expBand = (y) => (y == null ? null : y < 1 ? EXP_BANDS[0] : y < 3 ? EXP_BANDS[1] : y < 6 ? EXP_BANDS[2] : y < 10 ? EXP_BANDS[3] : EXP_BANDS[4]);
+  const ageBand = (a) => (a == null ? "Unknown" : a < 22 ? AGE_BANDS[0] : a <= 25 ? AGE_BANDS[1] : a <= 30 ? AGE_BANDS[2] : a <= 35 ? AGE_BANDS[3] : AGE_BANDS[4]);
+  const eduLabel = (r) => (!r.analysed ? null : r.bsc ? "BSc / Engineering" : r.bachelor ? "Other bachelor (BBA, BA…)" : "No bachelor yet");
+  const cleanLoc = (l) => { const s = String(l || "").split(/[,(]/)[0].trim(); if (!s || /^unknown$/i.test(s)) return "Unknown"; const t = titleCase(s); return t === "Chittagong" ? "Chattogram" : t; };
+
+  // ---------- state ----------
+  const S = {
+    user: null, loading: true, data: null, view: "dash", authTab: "login",
+    f: { q: "", pos: [], exp: [], dp: "", edu: [], loc: [], gender: [], age: [], status: [], minUx: 0, minTech: 0, minBiz: 0 },
+    sort: "fit", layout: "cards", open: null, analysing: null, ideaQ: "", showFilters: false,
+  };
+  try { const v = JSON.parse(localStorage.getItem("ti_adm_ui") || "{}"); if (v.layout) S.layout = v.layout; if (v.sort) S.sort = v.sort; } catch {}
+  const saveUi = () => { try { localStorage.setItem("ti_adm_ui", JSON.stringify({ layout: S.layout, sort: S.sort })); } catch {} };
+
+  // ---------- data shaping ----------
+  function rec(cv) {
+    const a = cv.ai || {};
+    const rv = cv.review || {};
+    const ov = rv.ov || {};
+    const pick = (k, d) => (ov[k] !== undefined && ov[k] !== "" && ov[k] !== null ? ov[k] : a[k] !== undefined ? a[k] : d);
+    const analysed = !!cv.ai;
+    const r = {
+      id: cv.id, ts: cv.ts, name: cv.name || a.name || "—", phone: cv.phone, file: cv.file, size: cv.size,
+      email: a.email || "", analysed,
+      pos: pick("targetPosition", analysed ? "Other" : "Not analysed"),
+      title: a.currentTitle || "", company: a.currentCompany || "",
+      exp: analysed || ov.experienceYears !== undefined ? Number(pick("experienceYears", 0)) : null,
+      dp: analysed || ov.digitalProduct !== undefined ? !!pick("digitalProduct", false) : null,
+      dpy: Number(a.digitalProductYears || 0),
+      bachelor: !!pick("bachelor", false), bsc: !!pick("bsc", false),
+      degree: a.degree || "", uni: a.university || "",
+      loc: cleanLoc(pick("location", "Unknown")),
+      gender: pick("gender", "Unknown") || "Unknown",
+      age: pick("age", null) == null ? null : Number(pick("age", null)),
+      ageEst: ov.age !== undefined ? false : !!a.ageEstimated,
+      ux: Number(pick("ux", 0)), tech: Number(pick("technical", 0)), biz: Number(pick("business", 0)),
+      fit: Number(pick("productFit", 0)),
+      skills: a.skills || [], inds: a.industries || [],
+      summary: a.summary || "", strengths: a.strengths || "", gaps: a.gaps || "",
+      status: rv.status || "new", star: rv.star || 0, note: rv.note || "", reviewedBy: rv.by || "", reviewedAt: rv.ts || 0,
+      ov, raw: cv,
+    };
+    r.expBand = expBand(r.exp);
+    r.ageBand = ageBand(r.age);
+    r.edu = eduLabel(r);
+    return r;
+  }
+  const allRecs = () => (S.data ? S.data.cvs.map(rec) : []);
+
+  function applyFilters(rs, skip) {
+    const f = S.f;
+    const q = f.q.trim().toLowerCase();
+    return rs.filter((r) => {
+      if (q && ![r.name, r.phone, r.email, r.pos, r.title, r.company, r.loc, r.degree, r.uni, r.skills.join(" "), r.inds.join(" "), r.note].join(" ").toLowerCase().includes(q)) return false;
+      if (skip !== "pos" && f.pos.length && !f.pos.includes(r.pos)) return false;
+      if (skip !== "exp" && f.exp.length && !f.exp.includes(r.expBand)) return false;
+      if (skip !== "dp" && f.dp && (f.dp === "yes" ? r.dp !== true : r.dp !== false)) return false;
+      if (skip !== "edu" && f.edu.length && !f.edu.includes(r.edu)) return false;
+      if (skip !== "loc" && f.loc.length && !f.loc.includes(r.loc)) return false;
+      if (skip !== "gender" && f.gender.length && !f.gender.includes(r.gender)) return false;
+      if (skip !== "age" && f.age.length && !f.age.includes(r.ageBand)) return false;
+      if (skip !== "status" && f.status.length && !f.status.includes(r.status)) return false;
+      if (r.ux < f.minUx || r.tech < f.minTech || r.biz < f.minBiz) return false;
+      return true;
+    });
+  }
+  const SORTS = {
+    fit: ["Best product fit", (a, b) => b.fit - a.fit || b.ts - a.ts],
+    new: ["Newest first", (a, b) => b.ts - a.ts],
+    exp: ["Most experience", (a, b) => (b.exp ?? -1) - (a.exp ?? -1)],
+    ux: ["User Journey & UX", (a, b) => b.ux - a.ux || b.fit - a.fit],
+    tech: ["Technical knowledge", (a, b) => b.tech - a.tech || b.fit - a.fit],
+    biz: ["Business & Analytics", (a, b) => b.biz - a.biz || b.fit - a.fit],
+    star: ["My rating", (a, b) => b.star - a.star || b.fit - a.fit],
+    name: ["Name A–Z", (a, b) => a.name.localeCompare(b.name)],
+  };
+  const countBy = (rs, key, order) => {
+    const m = new Map();
+    rs.forEach((r) => { const k = typeof key === "function" ? key(r) : r[key]; if (k == null) return; m.set(k, (m.get(k) || 0) + 1); });
+    let out = [...m.entries()];
+    if (order) out = order.map((k) => [k, m.get(k) || 0]).filter((x) => x[1] > 0 || order.length < 8);
+    else out.sort((a, b) => b[1] - a[1]);
+    return out;
+  };
+  const activeCount = () => { const f = S.f; return f.pos.length + f.exp.length + (f.dp ? 1 : 0) + f.edu.length + f.loc.length + f.gender.length + f.age.length + f.status.length + (f.minUx ? 1 : 0) + (f.minTech ? 1 : 0) + (f.minBiz ? 1 : 0) + (f.q ? 1 : 0); };
+
+  // ---------- render: auth ----------
+  function authView() {
+    const t = S.authTab;
+    const tab = (k, l) => `<button class="adm-tab ${t === k ? "on" : ""}" data-act="authtab" data-v="${k}">${l}</button>`;
+    let form = "";
+    if (t === "login") form = `
+      ${field("email", "Email", "email", "username")}
+      ${field("password", "Password", "password", "current-password")}
+      <label class="adm-check"><input type="checkbox" name="remember" checked> Keep me signed in for 14 days</label>
+      <button class="adm-btn pri wide" type="submit">Sign in →</button>
+      <p class="adm-sub">Forgot your password? <a href="#" data-act="authtab" data-v="reset">Reset it</a></p>`;
+    else if (t === "signup") form = `
+      ${field("name", "Full name", "text", "name")}
+      ${field("email", "Email", "email", "username")}
+      ${field("password", "Password (8+ characters)", "password", "new-password")}
+      ${field("code", "Access code", "password", "off")}
+      <p class="adm-hint">🔑 Only people with Tanjim's access code can create an admin account.</p>
+      <button class="adm-btn pri wide" type="submit">Create account →</button>`;
+    else form = `
+      ${field("email", "Account email", "email", "username")}
+      ${field("code", "Access code", "password", "off")}
+      ${field("password", "New password (8+ characters)", "password", "new-password")}
+      <p class="adm-hint">🔐 Enter the admin access code to set a new password.</p>
+      <button class="adm-btn pri wide" type="submit">Reset password →</button>`;
+    return `
+    <div class="adm-auth">
+      <div class="adm-authside">
+        <a class="adm-brand" href="/"><span class="adm-av"><img src="/assets/avatar.jpg" alt=""></span>Tanjim Imtial</a>
+        <h1>Hiring <span class="adm-g">command centre</span>.</h1>
+        <p>Every CV dropped on the portfolio, read by AI and sorted by role, experience and skills — plus every idea from the Innovator Board.</p>
+        <ul class="adm-feat"><li>🤖 AI reads each CV in seconds</li><li>🏷️ Filter by key tags in one tap</li><li>📊 Plain-English dashboard</li><li>⬇️ Excel, Markdown & ZIP downloads</li></ul>
+      </div>
+      <form class="adm-card adm-authcard" id="authForm" autocomplete="on">
+        <div class="adm-tabs">${tab("login", "Sign in")}${tab("signup", "Create account")}${tab("reset", "Forgot password")}</div>
+        <h2>${t === "login" ? "Welcome back 👋" : t === "signup" ? "Create your admin account" : "Reset your password"}</h2>
+        ${form}
+        <p class="adm-err" id="authErr"></p>
+      </form>
+    </div>`;
+  }
+  const field = (name, label, type, ac) => `<label class="adm-field"><span>${label}</span><input name="${name}" type="${type}" autocomplete="${ac}" required ${type === "password" && name === "password" ? 'minlength="8"' : ""}></label>`;
+
+  // ---------- render: shell ----------
+  function shell(inner) {
+    const n = S.data ? S.data.cvs.length : 0;
+    const ni = S.data ? S.data.ideas.length : 0;
+    const nav = (k, ic, l, c) => `<button class="adm-nav ${S.view === k ? "on" : ""}" data-act="view" data-v="${k}"><span>${ic}</span><b>${l}</b>${c != null ? `<em>${c}</em>` : ""}</button>`;
+    return `
+    <aside class="adm-side">
+      <a class="adm-brand" href="/"><span class="adm-av"><img src="/assets/avatar.jpg" alt=""></span><span>Admin</span></a>
+      <div class="adm-navs">${nav("dash", "📊", "Dashboard")}${nav("cvs", "📄", "CV sorting", n)}${nav("ideas", "💡", "Innovator Board", ni)}</div>
+      <div class="adm-me"><span class="adm-mav" style="--h:${hue(S.user.email)}">${esc(initials(S.user.name))}</span><div><b>${esc(S.user.name)}</b><small>${esc(S.user.email)}</small></div></div>
+      <button class="adm-btn ghost sm" data-act="logout">Sign out</button>
+    </aside>
+    <main class="adm-main">${inner}</main>
+    ${S.open ? drawer() : ""}`;
+  }
+
+  function topbar(title, sub, right = "") {
+    return `<header class="adm-top"><div><h1>${title}</h1><p>${sub}</p></div><div class="adm-topr">${right}<button class="adm-btn ghost sm" data-act="refresh" title="Reload data">↻ Refresh</button><button class="adm-icon" data-act="theme" title="Switch theme">◐</button></div></header>`;
+  }
+
+  function analyseBanner(rs) {
+    const pending = rs.filter((r) => !r.analysed).length;
+    if (S.analysing) {
+      const a = S.analysing;
+      return `<div class="adm-banner run"><div><b>🤖 Reading CVs with AI…</b><small>${a.done} done${a.failed ? ` · ${a.failed} failed` : ""} · ${a.left} left — you can keep working.</small></div><div class="adm-pbar"><i style="width:${pct(a.done + a.failed, a.total)}%"></i></div></div>`;
+    }
+    if (!pending) return "";
+    return `<div class="adm-banner"><div><b>🤖 ${pending} CV${pending > 1 ? "s" : ""} not analysed yet</b><small>AI reads each PDF and fills in position, experience, education, location, gender, age and skill scores.</small></div><button class="adm-btn pri" data-act="analyse">Analyse now</button></div>`;
+  }
+
+  // ---------- filters UI ----------
+  function filterBar(rs) {
+    const f = S.f;
+    const chips = [];
+    const add = (key, v, label) => chips.push(`<button class="adm-chip on" data-act="unf" data-k="${key}" data-v="${esc(v)}">${esc(label)} ✕</button>`);
+    f.pos.forEach((v) => add("pos", v, v));
+    f.exp.forEach((v) => add("exp", v, `Exp: ${v}`));
+    if (f.dp) add("dp", f.dp, f.dp === "yes" ? "Digital product ✓" : "No digital product");
+    f.edu.forEach((v) => add("edu", v, v));
+    f.loc.forEach((v) => add("loc", v, `📍 ${v}`));
+    f.gender.forEach((v) => add("gender", v, v));
+    f.age.forEach((v) => add("age", v, `Age ${v}`));
+    f.status.forEach((v) => add("status", v, STATUS_LABEL[v]));
+    if (f.minUx) add("minUx", 0, `UX ≥ ${f.minUx}`);
+    if (f.minTech) add("minTech", 0, `Tech ≥ ${f.minTech}`);
+    if (f.minBiz) add("minBiz", 0, `Business ≥ ${f.minBiz}`);
+    if (f.q) add("q", "", `“${f.q}”`);
+    const total = S.data.cvs.length;
+    return `
+    <div class="adm-fbar">
+      <div class="adm-search"><span>🔎</span><input id="fq" placeholder="Search name, skill, company, university…" value="${esc(f.q)}"></div>
+      <button class="adm-btn ${S.showFilters ? "pri" : "ghost"}" data-act="togglef">🏷️ Key tag filters${activeCount() ? ` <em class="adm-badge">${activeCount()}</em>` : ""}</button>
+      <span class="adm-count"><b>${rs.length}</b> of ${total} CVs</span>
+    </div>
+    ${chips.length ? `<div class="adm-active">${chips.join("")}<button class="adm-link" data-act="clearf">Clear all</button></div>` : ""}
+    ${S.showFilters ? filterPanel() : ""}`;
+  }
+
+  function filterPanel() {
+    const base = allRecs();
+    const f = S.f;
+    const group = (key, title, opts, icon = "") => {
+      const counts = new Map(countBy(applyFilters(base, key), key === "pos" ? "pos" : key === "exp" ? "expBand" : key === "edu" ? "edu" : key === "loc" ? "loc" : key === "gender" ? "gender" : key === "age" ? "ageBand" : "status"));
+      return `<div class="adm-fg"><h4>${icon} ${title}</h4><div class="adm-chips">${opts.map(([v, l]) => `<button class="adm-chip ${f[key].includes(v) ? "on" : ""}" data-act="tf" data-k="${key}" data-v="${esc(v)}">${esc(l)} <small>${counts.get(v) || 0}</small></button>`).join("")}</div></div>`;
+    };
+    const locs = countBy(base, "loc").map(([k]) => [k, k]).slice(0, 14);
+    const dpc = { yes: applyFilters(base, "dp").filter((r) => r.dp === true).length, no: applyFilters(base, "dp").filter((r) => r.dp === false).length };
+    const slider = (k, l) => `<label class="adm-range"><span>${l} <b>${f[k] ? `≥ ${f[k]}` : "any"}</b></span><input type="range" min="0" max="10" step="1" value="${f[k]}" data-act="range" data-k="${k}"></label>`;
+    return `
+    <div class="adm-card adm-fpanel">
+      ${group("pos", "Target position", POSITIONS.map((p) => [p, p]), "🎯")}
+      <div class="adm-fg"><h4>💻 Digital product experience</h4><div class="adm-chips">
+        <button class="adm-chip ${f.dp === "yes" ? "on" : ""}" data-act="dp" data-v="yes">Yes, has worked on digital products <small>${dpc.yes}</small></button>
+        <button class="adm-chip ${f.dp === "no" ? "on" : ""}" data-act="dp" data-v="no">No <small>${dpc.no}</small></button></div></div>
+      ${group("exp", "Years of experience", EXP_BANDS.map((b) => [b, b]), "⏳")}
+      ${group("edu", "Education", [["BSc / Engineering", "🎓 BSc / Engineering"], ["Other bachelor (BBA, BA…)", "Other bachelor (BBA, BA…)"], ["No bachelor yet", "No bachelor yet"]], "🎓")}
+      ${group("loc", "Location", locs, "📍")}
+      ${group("gender", "Gender", [["Male", "Male"], ["Female", "Female"], ["Unknown", "Not stated"]], "🧑")}
+      ${group("age", "Age", AGE_BANDS.map((b) => [b, b]), "🎂")}
+      <div class="adm-fg"><h4>🧠 Minimum skill score (0–10)</h4><div class="adm-ranges">${slider("minUx", "User Journey & UX")}${slider("minTech", "Technical knowledge")}${slider("minBiz", "Business & Analytics")}</div></div>
+      ${group("status", "My decision", STATUSES.map(([k, l, i]) => [k, `${i} ${l}`]), "✅")}
+    </div>`;
+  }
+
+  // ---------- charts ----------
+  function hbars(title, rows, key, opts = {}) {
+    const max = Math.max(1, ...rows.map((r) => r[1]));
+    const tot = rows.reduce((a, r) => a + r[1], 0);
+    const body = rows.length
+      ? rows.map(([k, v], i) => `<button class="adm-hbar ${S.f[key] && S.f[key].includes && S.f[key].includes(k) ? "on" : ""}" data-act="tf" data-k="${key}" data-v="${esc(k)}" data-go="1"><span class="l">${esc(opts.label ? opts.label(k) : k)}</span><span class="t"><i style="width:${(v / max) * 100}%;--c:${opts.color ? opts.color(k, i) : `var(--c${i % 6})`}"></i></span><span class="v">${v}<small> · ${pct(v, tot)}%</small></span></button>`).join("")
+      : `<p class="adm-empty">No data yet</p>`;
+    return `<section class="adm-card adm-chart ${opts.cls || ""}"><h3>${title}</h3>${opts.sub ? `<p class="adm-cs">${opts.sub}</p>` : ""}<div class="adm-hbars">${body}</div></section>`;
+  }
+  function donut(title, rows, key, colors, opts = {}) {
+    const tot = rows.reduce((a, r) => a + r[1], 0) || 1;
+    let acc = 0;
+    const segs = rows.map(([k, v], i) => { const s = acc; acc += (v / tot) * 100; return `${colors[i % colors.length]} ${s}% ${acc}%`; }).join(",");
+    const top = rows[0] ? pct(rows[0][1], tot) : 0;
+    return `<section class="adm-card adm-chart"><h3>${title}</h3>${opts.sub ? `<p class="adm-cs">${opts.sub}</p>` : ""}
+      <div class="adm-donutw"><div class="adm-donut" style="background:conic-gradient(${segs || "var(--line) 0 100%"})"><span><b>${top}%</b><small>${esc(rows[0] ? (opts.label ? opts.label(rows[0][0]) : rows[0][0]) : "")}</small></span></div>
+      <div class="adm-legend">${rows.map(([k, v], i) => `<button data-act="${key === "dp" ? "dp" : "tf"}" data-k="${key}" data-v="${esc(k)}" data-go="1"><i style="background:${colors[i % colors.length]}"></i>${esc(opts.label ? opts.label(k) : k)} <b>${v}</b></button>`).join("")}</div></div></section>`;
+  }
+  function cols(title, rows, key, opts = {}) {
+    const max = Math.max(1, ...rows.map((r) => r[1]));
+    return `<section class="adm-card adm-chart ${opts.cls || ""}"><h3>${title}</h3>${opts.sub ? `<p class="adm-cs">${opts.sub}</p>` : ""}<div class="adm-cols">${rows.map(([k, v]) => `<button class="adm-col" ${key ? `data-act="tf" data-k="${key}" data-v="${esc(k)}" data-go="1"` : ""}><span class="n">${v}</span><span class="b"><i style="height:${v ? Math.max(4, (v / max) * 100) : 0}%"></i></span><span class="l">${esc(k)}</span></button>`).join("")}</div></section>`;
+  }
+
+  // ---------- dashboard ----------
+  function dashView() {
+    const all = allRecs();
+    const rs = applyFilters(all);
+    const an = rs.filter((r) => r.analysed);
+    const week = Date.now() - 7 * 864e5;
+    const kpi = (ic, v, l, sub, act = "") => `<div class="adm-kpi" ${act}><span class="ic">${ic}</span><b>${v}</b><span class="l">${l}</span>${sub ? `<small>${sub}</small>` : ""}</div>`;
+    const dpYes = an.filter((r) => r.dp).length;
+    const bsc = an.filter((r) => r.bsc).length;
+    const sl = rs.filter((r) => ["shortlist", "interview", "hired"].includes(r.status)).length;
+    const strong = (k) => an.filter((r) => r[k] >= 7).length;
+
+    // timeline: last 14 days
+    const days = [];
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(Date.now() - i * 864e5);
+      const key = d.toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" });
+      days.push([d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "Asia/Dhaka" }), rs.filter((r) => new Date(r.ts).toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" }) === key).length]);
+    }
+    const top = an.slice().sort(SORTS.fit[1]).slice(0, 6);
+    const skillAvg = [["User Journey & UX", avg(an.map((r) => r.ux))], ["Technical knowledge", avg(an.map((r) => r.tech))], ["Business & Analytics", avg(an.map((r) => r.biz))]];
+
+    return `
+    ${topbar(`Hi ${esc(S.user.name.split(" ")[0])} 👋`, "Here’s your hiring picture. Tap any bar to filter — everything updates instantly.")}
+    ${analyseBanner(all)}
+    ${filterBar(rs)}
+    <div class="adm-kpis">
+      ${kpi("📄", rs.length, "CVs received", `${rs.filter((r) => r.ts > week).length} this week`, 'data-act="view" data-v="cvs"')}
+      ${kpi("💻", `${pct(dpYes, an.length)}%`, "Digital product experience", `${dpYes} of ${an.length} analysed`, 'data-act="dp" data-v="yes" data-go="1"')}
+      ${kpi("⏳", `${avg(an.map((r) => r.exp)).toFixed(1)} yrs`, "Average experience", `${an.filter((r) => r.exp >= 3).length} with 3+ years`)}
+      ${kpi("🎓", `${pct(bsc, an.length)}%`, "BSc / Engineering grads", `${bsc} candidates`, 'data-act="tf" data-k="edu" data-v="BSc / Engineering" data-go="1"')}
+      ${kpi("🏆", top[0] ? top[0].fit : 0, "Best product-fit score", top[0] ? esc(top[0].name) : "—", top[0] ? `data-act="open" data-id="${top[0].id}"` : "")}
+      ${kpi("⭐", sl, "Shortlisted / interview", `${rs.filter((r) => r.status === "new").length} still to review`, 'data-act="tf" data-k="status" data-v="shortlist" data-go="1"')}
+    </div>
+    <div class="adm-grid">
+      ${hbars("🎯 Target position", countBy(an, "pos"), "pos", { cls: "span2", sub: "What role each candidate fits best" })}
+      ${donut("💻 Digital product experience", [["yes", an.filter((r) => r.dp === true).length], ["no", an.filter((r) => r.dp === false).length]], "dp", ["var(--c0)", "var(--line2)"], { label: (k) => (k === "yes" ? "Has worked on digital products" : "No digital product work"), sub: "Apps, platforms, SaaS, telecom VAS, fintech…" })}
+      ${cols("⏳ Years of experience", EXP_BANDS.map((b) => [b, an.filter((r) => r.expBand === b).length]), "exp", { sub: "Total professional experience" })}
+      ${donut("🎓 Education", countBy(an, "edu"), "edu", ["var(--c1)", "var(--c3)", "var(--line2)"])}
+      ${donut("🧑 Gender", countBy(an, "gender"), "gender", ["var(--c0)", "var(--c4)", "var(--line2)"], { label: (k) => (k === "Unknown" ? "Not stated" : k) })}
+      ${cols("🎂 Age groups", AGE_BANDS.map((b) => [b, an.filter((r) => r.ageBand === b).length]), "age", { sub: "From date of birth, or estimated from study years" })}
+      ${hbars("📍 Location", countBy(an, "loc").slice(0, 8), "loc", { color: () => "var(--c2)" })}
+      <section class="adm-card adm-chart"><h3>🧠 Skill strength (average)</h3><p class="adm-cs">Scored 0–10 by AI from each CV</p>
+        <div class="adm-skillavg">${skillAvg.map(([l, v], i) => `<div><span class="l">${l}</span><span class="t"><i style="width:${v * 10}%;--c:var(--c${i})"></i></span><b>${v.toFixed(1)}</b></div>`).join("")}</div>
+        <div class="adm-strong">${[["ux", "UX"], ["tech", "Technical"], ["biz", "Business"]].map(([k, l]) => `<button data-act="strong" data-k="${k}"><b>${strong(k)}</b><small>strong in ${l} (7+)</small></button>`).join("")}</div></section>
+      ${cols("📅 CVs per day (last 14 days)", days, null, { cls: "span2" })}
+      <section class="adm-card adm-chart"><h3>🏆 Top candidates</h3><p class="adm-cs">Highest product-fit score</p>
+        <div class="adm-top5">${top.map((r, i) => `<button data-act="open" data-id="${r.id}"><span class="rk">${i + 1}</span><span class="adm-mav" style="--h:${hue(r.name)}">${esc(initials(r.name))}</span><span class="nm"><b>${esc(r.name)}</b><small>${esc(r.pos)} · ${r.exp ?? "?"} yrs</small></span>${ring(r.fit, 38)}</button>`).join("") || '<p class="adm-empty">Analyse CVs to see rankings</p>'}</div>
+        <button class="adm-link" data-act="view" data-v="cvs">See all CVs →</button></section>
+    </div>`;
+  }
+
+  const ring = (v, size = 46) => `<span class="adm-ring" style="--v:${v};--s:${size}px;--c:${v >= 75 ? "var(--good)" : v >= 50 ? "var(--c0)" : v >= 30 ? "var(--warn)" : "var(--bad)"}"><b>${v}</b></span>`;
+  const sbar = (l, v, c) => `<div class="adm-sbar"><span>${l}</span><span class="t"><i style="width:${v * 10}%;--c:${c}"></i></span><b>${v}</b></div>`;
+
+  // ---------- CV list ----------
+  function cvsView() {
+    const all = allRecs();
+    const rs = applyFilters(all).sort(SORTS[S.sort][1]);
+    const right = `
+      <div class="adm-dl"><button class="adm-btn pri sm" data-act="dlmenu">⬇ Download</button>
+        <div class="adm-dlm" id="dlm"><button data-act="dl" data-v="xlsx">📊 Excel sheet (.xlsx)</button><button data-act="dl" data-v="md">📝 Markdown (.md)</button><button data-act="dl" data-v="csv">🧾 CSV (.csv)</button><button data-act="dl" data-v="zip">🗂️ All CV PDFs (.zip)</button><small>Downloads the ${rs.length} CVs in the current filter</small></div></div>`;
+    const sortSel = `<label class="adm-sort">Sort <select data-act="sort">${Object.entries(SORTS).map(([k, [l]]) => `<option value="${k}" ${S.sort === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
+    const lay = `<div class="adm-seg"><button class="${S.layout === "cards" ? "on" : ""}" data-act="layout" data-v="cards">▦ Cards</button><button class="${S.layout === "table" ? "on" : ""}" data-act="layout" data-v="table">☰ Table</button></div>`;
+    return `
+    ${topbar("CV sorting", "Every CV dropped on your portfolio — read by AI, sorted and filterable.", right)}
+    ${analyseBanner(all)}
+    ${filterBar(rs)}
+    <div class="adm-listbar">${sortSel}${lay}</div>
+    ${rs.length ? (S.layout === "cards" ? `<div class="adm-cards">${rs.map(card).join("")}</div>` : table(rs)) : `<div class="adm-card adm-none">No CVs match these filters. <button class="adm-link" data-act="clearf">Clear filters</button></div>`}`;
+  }
+
+  function card(r) {
+    const tag = (ok, l) => `<span class="adm-tag ${ok ? "yes" : "no"}">${ok ? "✓" : "✕"} ${l}</span>`;
+    return `
+    <article class="adm-cv st-${r.status}" data-act="open" data-id="${r.id}">
+      <header><span class="adm-mav lg" style="--h:${hue(r.name)}">${esc(initials(r.name))}</span>
+        <div class="nm"><b>${esc(r.name)}</b><small>${esc(r.title || r.degree || "—")}${r.company ? ` · ${esc(r.company)}` : ""}</small></div>
+        ${r.analysed ? ring(r.fit) : '<span class="adm-pending">Not analysed</span>'}</header>
+      <div class="adm-pos">🎯 ${esc(r.pos)}</div>
+      <div class="adm-meta">
+        <span>⏳ ${r.exp == null ? "?" : r.exp} yrs</span><span>📍 ${esc(r.loc)}</span>
+        <span>🧑 ${esc(r.gender === "Unknown" ? "—" : r.gender)}${r.age ? ` · ${r.age}${r.ageEst ? "*" : ""}` : ""}</span>
+      </div>
+      ${r.analysed ? `<div class="adm-tags">${tag(r.dp, "Digital product")}${tag(r.bsc, "BSc")}${r.bachelor && !r.bsc ? tag(true, "Bachelor") : ""}${r.inds.slice(0, 2).map((i) => `<span class="adm-tag">${esc(i)}</span>`).join("")}</div>
+      <div class="adm-sbars">${sbar("UX", r.ux, "var(--c0)")}${sbar("Tech", r.tech, "var(--c1)")}${sbar("Biz", r.biz, "var(--c2)")}</div>` : ""}
+      <footer>
+        <span class="adm-status s-${r.status}">${STATUS_LABEL[r.status]}</span>${r.star ? `<span class="adm-stars">${"★".repeat(r.star)}</span>` : ""}
+        <span class="sp"></span>
+        <a class="adm-btn ghost xs" href="/api/admin/cv?id=${r.id}" target="_blank" rel="noopener" data-stop="1">📄 CV</a>
+        <a class="adm-btn ghost xs" href="tel:${esc(r.phone)}" data-stop="1">📞</a>
+      </footer>
+    </article>`;
+  }
+
+  function table(rs) {
+    return `<div class="adm-card adm-tablew"><table class="adm-table"><thead><tr><th>Candidate</th><th>Target position</th><th>Exp</th><th>Digital</th><th>Education</th><th>Location</th><th>Gender · Age</th><th>UX</th><th>Tech</th><th>Biz</th><th>Fit</th><th>Status</th><th></th></tr></thead><tbody>
+    ${rs.map((r) => `<tr data-act="open" data-id="${r.id}"><td><div class="adm-tc"><span class="adm-mav" style="--h:${hue(r.name)}">${esc(initials(r.name))}</span><div><b>${esc(r.name)}</b><small>${esc(r.phone)} · ${fmtDate(r.ts)}</small></div></div></td>
+      <td>${esc(r.pos)}</td><td>${r.exp ?? "?"}</td><td>${r.dp == null ? "—" : r.dp ? "✅" : "—"}</td><td>${esc(r.degree || "—")}</td><td>${esc(r.loc)}</td><td>${esc(r.gender === "Unknown" ? "—" : r.gender)}${r.age ? ` · ${r.age}${r.ageEst ? "*" : ""}` : ""}</td>
+      <td class="sc">${r.analysed ? r.ux : "—"}</td><td class="sc">${r.analysed ? r.tech : "—"}</td><td class="sc">${r.analysed ? r.biz : "—"}</td><td>${r.analysed ? ring(r.fit, 34) : "—"}</td>
+      <td><span class="adm-status s-${r.status}">${STATUS_LABEL[r.status]}</span></td><td><a class="adm-btn ghost xs" href="/api/admin/cv?id=${r.id}" target="_blank" rel="noopener" data-stop="1">📄</a></td></tr>`).join("")}
+    </tbody></table><p class="adm-foot">* age estimated from study years</p></div>`;
+  }
+
+  // ---------- drawer (one candidate) ----------
+  function drawer() {
+    const raw = S.data.cvs.find((c) => c.id === S.open);
+    if (!raw) return "";
+    const r = rec(raw);
+    const ov = r.ov;
+    const row = (l, v) => `<div class="adm-kv"><span>${l}</span><b>${v}</b></div>`;
+    const sel = (k, opts, cur) => `<select name="${k}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(cur) === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+    return `
+    <div class="adm-dbg" data-act="close"></div>
+    <aside class="adm-drawer">
+      <header><span class="adm-mav lg" style="--h:${hue(r.name)}">${esc(initials(r.name))}</span>
+        <div class="nm"><h2>${esc(r.name)}</h2><small>${esc(r.title || "—")}${r.company ? ` · ${esc(r.company)}` : ""}</small></div>
+        ${r.analysed ? ring(r.fit, 56) : ""}<button class="adm-icon" data-act="close" aria-label="Close">✕</button></header>
+      <div class="adm-dact">
+        <a class="adm-btn pri sm" href="/api/admin/cv?id=${r.id}" target="_blank" rel="noopener">📄 Open CV</a>
+        <a class="adm-btn ghost sm" href="/api/admin/cv?id=${r.id}&download=1">⬇ PDF</a>
+        <a class="adm-btn ghost sm" href="tel:${esc(r.phone)}">📞 ${esc(r.phone)}</a>
+        ${r.email ? `<a class="adm-btn ghost sm" href="mailto:${esc(r.email)}">✉️ Email</a>` : ""}
+        <button class="adm-btn ghost sm" data-act="reanalyse" data-id="${r.id}">🤖 ${r.analysed ? "Re-analyse" : "Analyse"}</button>
+      </div>
+      ${r.analysed ? `
+      <section class="adm-dsec"><h3>AI summary</h3><p>${esc(r.summary)}</p>
+        ${r.strengths ? `<p class="adm-pg">💪 ${esc(r.strengths)}</p>` : ""}${r.gaps ? `<p class="adm-pb">⚠️ ${esc(r.gaps)}</p>` : ""}</section>
+      <section class="adm-dsec"><h3>Skill scores</h3><div class="adm-sbars big">${sbar("User Journey & UX", r.ux, "var(--c0)")}${sbar("Technical knowledge", r.tech, "var(--c1)")}${sbar("Business & Analytics", r.biz, "var(--c2)")}</div></section>
+      <section class="adm-dsec"><h3>Profile</h3><div class="adm-kvs">
+        ${row("🎯 Target position", esc(r.pos))}${row("⏳ Experience", `${r.exp ?? "?"} years`)}
+        ${row("💻 Digital product", r.dp ? `Yes${r.dpy ? ` · ${r.dpy} yrs` : ""}` : "No")}${row("🎓 Education", esc(r.degree || "—"))}
+        ${row("🏫 University", esc(r.uni || "—"))}${row("📍 Location", esc(r.loc))}
+        ${row("🧑 Gender", esc(r.gender === "Unknown" ? "Not stated" : r.gender))}${row("🎂 Age", r.age ? `${r.age}${r.ageEst ? " (estimated)" : ""}` : "Unknown")}
+      </div>
+      ${r.skills.length ? `<div class="adm-tags">${r.skills.map((s) => `<span class="adm-tag">${esc(s)}</span>`).join("")}</div>` : ""}
+      ${r.inds.length ? `<p class="adm-cs">Industries: ${esc(r.inds.join(", "))}</p>` : ""}</section>` : `<section class="adm-dsec"><p class="adm-empty">This CV hasn’t been analysed yet. Tap “Analyse”.</p></section>`}
+      <form class="adm-dsec adm-review" id="revForm" data-id="${r.id}">
+        <h3>My decision</h3>
+        <div class="adm-chips">${STATUSES.map(([k, l, i]) => `<label class="adm-chip ${r.status === k ? "on" : ""}"><input type="radio" name="status" value="${k}" ${r.status === k ? "checked" : ""}>${i} ${l}</label>`).join("")}</div>
+        <div class="adm-starsel">${[1, 2, 3, 4, 5].map((n) => `<label><input type="radio" name="star" value="${n}" ${r.star === n ? "checked" : ""}><span>★</span></label>`).join("")}<button type="button" class="adm-link" data-act="nostar">clear</button></div>
+        <label class="adm-field"><span>Private note</span><textarea name="note" rows="3" placeholder="e.g. Strong in analytics, call Sunday">${esc(r.note)}</textarea></label>
+        <details ${Object.keys(ov).length ? "open" : ""}><summary>✏️ Correct AI details</summary>
+          <div class="adm-ovg">
+            <label>Target position${sel("targetPosition", [["", "— use AI —"], ...POSITIONS.map((p) => [p, p])], ov.targetPosition ?? "")}</label>
+            <label>Years of experience<input name="experienceYears" type="number" step="0.5" min="0" max="50" value="${ov.experienceYears ?? ""}" placeholder="${r.raw.ai ? r.raw.ai.experienceYears : ""}"></label>
+            <label>Digital product${sel("digitalProduct", [["", "— use AI —"], ["true", "Yes"], ["false", "No"]], ov.digitalProduct ?? "")}</label>
+            <label>BSc / Engineering${sel("bsc", [["", "— use AI —"], ["true", "Yes"], ["false", "No"]], ov.bsc ?? "")}</label>
+            <label>Location<input name="location" value="${esc(ov.location ?? "")}" placeholder="${esc(r.raw.ai ? r.raw.ai.location : "")}"></label>
+            <label>Gender${sel("gender", [["", "— use AI —"], ["Male", "Male"], ["Female", "Female"], ["Unknown", "Not stated"]], ov.gender ?? "")}</label>
+            <label>Age<input name="age" type="number" min="15" max="75" value="${ov.age ?? ""}" placeholder="${r.raw.ai && r.raw.ai.age ? r.raw.ai.age : ""}"></label>
+            <label>Product fit (0–100)<input name="productFit" type="number" min="0" max="100" value="${ov.productFit ?? ""}" placeholder="${r.raw.ai ? r.raw.ai.productFit : ""}"></label>
+            <label>UX (0–10)<input name="ux" type="number" min="0" max="10" value="${ov.ux ?? ""}" placeholder="${r.raw.ai ? r.raw.ai.ux : ""}"></label>
+            <label>Technical (0–10)<input name="technical" type="number" min="0" max="10" value="${ov.technical ?? ""}" placeholder="${r.raw.ai ? r.raw.ai.technical : ""}"></label>
+            <label>Business (0–10)<input name="business" type="number" min="0" max="10" value="${ov.business ?? ""}" placeholder="${r.raw.ai ? r.raw.ai.business : ""}"></label>
+          </div></details>
+        <button class="adm-btn pri wide" type="submit">Save decision</button>
+        ${r.reviewedBy ? `<p class="adm-cs">Last saved by ${esc(r.reviewedBy)} · ${fmtDT(r.reviewedAt)}</p>` : ""}
+      </form>
+      <section class="adm-dsec"><h3>Submission</h3><div class="adm-kvs">${row("Received", fmtDT(r.ts))}${row("File", esc(r.file))}${row("Size", `${Math.round((r.size || 0) / 1024)} KB`)}${r.raw.ai ? row("Analysed by", esc(r.raw.ai.model)) : ""}</div></section>
+      <section class="adm-dsec adm-pdf"><iframe src="/api/admin/cv?id=${r.id}#view=FitH" title="CV preview" loading="lazy"></iframe></section>
+    </aside>`;
+  }
+
+  // ---------- ideas ----------
+  function ideasView() {
+    const q = S.ideaQ.trim().toLowerCase();
+    const all = (S.data.ideas || []).slice().sort((a, b) => b.ts - a.ts);
+    const list = all.filter((i) => !q || [i.nm, i.pd, i.ind, i.pt].join(" ").toLowerCase().includes(q));
+    const byInd = countBy(all, "ind");
+    const people = new Set(all.map((i) => String(i.nm).toLowerCase())).size;
+    const right = `<div class="adm-dl"><button class="adm-btn pri sm" data-act="dlmenu">⬇ Download</button><div class="adm-dlm" id="dlm"><button data-act="dli" data-v="xlsx">📊 Excel sheet (.xlsx)</button><button data-act="dli" data-v="md">📝 Markdown (.md)</button><button data-act="dli" data-v="csv">🧾 CSV (.csv)</button></div></div>`;
+    return `
+    ${topbar("Innovator Board", "Every idea submitted in the Idea Lab — only you can see the full details.", right)}
+    <div class="adm-kpis k3">
+      <div class="adm-kpi"><span class="ic">💡</span><b>${all.length}</b><span class="l">Ideas submitted</span></div>
+      <div class="adm-kpi"><span class="ic">🙋</span><b>${people}</b><span class="l">Innovators</span></div>
+      <div class="adm-kpi"><span class="ic">🏭</span><b>${esc(byInd[0] ? byInd[0][0] : "—")}</b><span class="l">Top industry</span><small>${byInd[0] ? `${byInd[0][1]} ideas` : ""}</small></div>
+    </div>
+    <div class="adm-grid g2">
+      ${hbars("🏭 Ideas by industry", byInd, "ind", {})}
+      <section class="adm-card adm-chart"><h3>📅 Latest</h3><div class="adm-top5">${all.slice(0, 5).map((i) => `<div class="adm-irow"><span class="adm-mav" style="--h:${hue(i.nm)}">${esc(initials(i.nm))}</span><span class="nm"><b>${esc(i.pd)}</b><small>${esc(i.nm)} · ${fmtDate(i.ts)}</small></span><span class="adm-tag">${esc(i.ind)}</span></div>`).join("") || '<p class="adm-empty">No ideas yet</p>'}</div></section>
+    </div>
+    <div class="adm-fbar"><div class="adm-search"><span>🔎</span><input id="iq" placeholder="Search ideas…" value="${esc(S.ideaQ)}"></div><span class="adm-count"><b>${list.length}</b> of ${all.length}</span></div>
+    <div class="adm-ideas">${list.map((i) => `<article class="adm-card adm-idea"><header><span class="adm-tag">${esc(i.ind)}</span><small>${fmtDT(i.ts)}</small></header><h3>${esc(i.pd)}</h3><p>${esc(i.pt)}</p><footer><span class="adm-mav" style="--h:${hue(i.nm)}">${esc(initials(i.nm))}</span>${esc(i.nm)}</footer></article>`).join("") || '<div class="adm-card adm-none">No ideas match.</div>'}</div>`;
+  }
+
+  // ---------- render ----------
+  function render() {
+    const y = window.scrollY;
+    if (S.loading) { root.innerHTML = `<div class="adm-boot"><span class="adm-spin"></span> Loading…</div>`; return; }
+    if (!S.user) { root.className = "adm"; root.innerHTML = authView(); return; }
+    root.className = "adm in";
+    if (!S.data) { root.innerHTML = shell(`<div class="adm-boot"><span class="adm-spin"></span> Loading CVs and ideas…</div>`); return; }
+    const v = S.view === "cvs" ? cvsView() : S.view === "ideas" ? ideasView() : dashView();
+    const fq = document.activeElement && document.activeElement.id;
+    const selStart = document.activeElement && document.activeElement.selectionStart;
+    root.innerHTML = shell(v);
+    document.body.classList.toggle("adm-lock", !!S.open);
+    if (fq === "fq" || fq === "iq") { const el = $("#" + fq); if (el) { el.focus(); try { el.setSelectionRange(selStart, selStart); } catch {} } }
+    window.scrollTo(0, y);
+  }
+
+  async function loadData() {
+    try { S.data = await api("/api/admin/data"); } catch (e) { if (S.user) toast(e.message, "bad"); }
+    render();
+  }
+
+  // ---------- AI analysis loop ----------
+  async function runAnalysis(ids) {
+    if (S.analysing) return;
+    const pendingIds = ids || S.data.cvs.filter((c) => !c.ai).map((c) => c.id);
+    if (!pendingIds.length) return;
+    S.analysing = { total: pendingIds.length, done: 0, failed: 0, left: pendingIds.length };
+    render();
+    let queue = pendingIds.slice();
+    let lastErr = "";
+    while (queue.length) {
+      const batch = queue.splice(0, 4);
+      try {
+        const res = await api("/api/admin/analyze", { method: "POST", body: { ids: batch, limit: 4 } });
+        res.done.forEach((d) => { const c = S.data.cvs.find((x) => x.id === d.id); if (c) c.ai = d.ai; });
+        S.analysing.done += res.done.length;
+        S.analysing.failed += res.failed.length;
+        if (res.failed.length) lastErr = res.failed[0].error;
+      } catch (e) {
+        S.analysing.failed += batch.length;
+        lastErr = e.message;
+      }
+      S.analysing.left = queue.length;
+      render();
+      if (S.analysing.done === 0 && S.analysing.failed >= 8) break; // stop early if everything fails
+    }
+    const a = S.analysing;
+    S.analysing = null;
+    render();
+    if (a.failed) toast(`Analysed ${a.done}, ${a.failed} failed: ${lastErr}`, "bad");
+    else toast(`✅ ${a.done} CV${a.done > 1 ? "s" : ""} analysed`);
+  }
+
+  // ---------- exports ----------
+  const exportRows = (rs) => rs.map((r, i) => ({
+    "#": i + 1, "Received": fmtDT(r.ts), "Name": r.name, "Phone": r.phone, "Email": r.email,
+    "Target position": r.pos, "Current title": r.title, "Company": r.company,
+    "Experience (yrs)": r.exp ?? "", "Digital product": r.dp == null ? "" : r.dp ? "Yes" : "No", "Digital product (yrs)": r.dpy || "",
+    "BSc / Engineering": r.analysed ? (r.bsc ? "Yes" : "No") : "", "Bachelor": r.analysed ? (r.bachelor ? "Yes" : "No") : "", "Degree": r.degree, "University": r.uni,
+    "Location": r.loc, "Gender": r.gender, "Age": r.age ?? "", "Age estimated": r.age ? (r.ageEst ? "Yes" : "No") : "",
+    "UX (0-10)": r.analysed ? r.ux : "", "Technical (0-10)": r.analysed ? r.tech : "", "Business (0-10)": r.analysed ? r.biz : "", "Product fit (0-100)": r.analysed ? r.fit : "",
+    "Status": STATUS_LABEL[r.status].replace(/^\S+\s/, ""), "My rating": r.star || "", "Note": r.note,
+    "Skills": r.skills.join(", "), "Industries": r.inds.join(", "), "Summary": r.summary, "Strengths": r.strengths, "Gaps": r.gaps,
+    "CV link": `${location.origin}/api/admin/cv?id=${r.id}`,
+  }));
+  const ideaRows = (ideas) => ideas.slice().sort((a, b) => a.ts - b.ts).map((i, n) => ({ "#": n + 1, "Date": fmtDT(i.ts), "Name": i.nm, "Product / service": i.pd, "Industry": i.ind, "Problem it solves": i.pt }));
+
+  function saveFile(name, blob) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  }
+  const day = () => new Date().toISOString().slice(0, 10);
+  function toCsv(rows) {
+    if (!rows.length) return "";
+    const head = Object.keys(rows[0]);
+    const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    return "﻿" + [head.map(cell).join(","), ...rows.map((r) => head.map((h) => cell(r[h])).join(","))].join("\r\n");
+  }
+  function toMd(title, rows, cols, detail) {
+    const c = (v) => String(v ?? "").replace(/\|/g, "\\|").replace(/\n+/g, " ");
+    let md = `# ${title}\n\n_Exported ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Dhaka" })} · ${rows.length} rows_\n\n`;
+    md += `| ${cols.join(" | ")} |\n| ${cols.map(() => "---").join(" | ")} |\n`;
+    md += rows.map((r) => `| ${cols.map((k) => c(r[k])).join(" | ")} |`).join("\n") + "\n";
+    if (detail) md += "\n---\n\n" + rows.map(detail).join("\n\n");
+    return md;
+  }
+
+  // xlsx: minimal Office Open XML workbook, zipped (stored) in the browser
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = (b) => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  function zip(files) {
+    const enc = new TextEncoder();
+    const chunks = [], central = [];
+    let off = 0;
+    for (const f of files) {
+      const name = enc.encode(f.name), data = typeof f.data === "string" ? enc.encode(f.data) : f.data, crc = crc32(data);
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+      chunks.push(new Uint8Array(h.buffer), name, data);
+      central.push(new Uint8Array(c.buffer), name);
+      off += 30 + name.length + data.length;
+    }
+    const cdSize = central.reduce((a, b) => a + b.length, 0);
+    const e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cdSize, true); e.setUint32(16, off, true);
+    return new Blob([...chunks, ...central, new Uint8Array(e.buffer)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  }
+  function xlsx(sheets) {
+    const x = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
+    const colName = (i) => { let s = ""; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+    const files = [];
+    sheets.forEach((sh, si) => {
+      const head = sh.rows.length ? Object.keys(sh.rows[0]) : ["(empty)"];
+      const widths = head.map((h) => Math.min(60, Math.max(h.length + 2, ...sh.rows.map((r) => String(r[h] ?? "").length + 2).slice(0, 200), 8)));
+      const cell = (v, ref, s) => (typeof v === "number" && Number.isFinite(v) ? `<c r="${ref}"${s}><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"${s}><is><t xml:space="preserve">${x(v)}</t></is></c>`);
+      const rowsXml = [`<row r="1">${head.map((h, i) => cell(h, `${colName(i)}1`, ' s="1"')).join("")}</row>`]
+        .concat(sh.rows.map((r, ri) => `<row r="${ri + 2}">${head.map((h, i) => cell(r[h], `${colName(i)}${ri + 2}`, "")).join("")}</row>`)).join("");
+      files.push({ name: `xl/worksheets/sheet${si + 1}.xml`, data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${rowsXml}</sheetData><autoFilter ref="A1:${colName(head.length - 1)}${sh.rows.length + 1}"/></worksheet>` });
+    });
+    files.unshift(
+      { name: "[Content_Types].xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>` },
+      { name: "_rels/.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+      { name: "xl/workbook.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${x(s.name).slice(0, 31)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets><definedNames>${sheets.map((s, i) => `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${x(s.name).slice(0, 31)}'!$A$1:$${colName((s.rows.length ? Object.keys(s.rows[0]).length : 1) - 1)}$${s.rows.length + 1}</definedName>`).join("")}</definedNames></workbook>` },
+      { name: "xl/_rels/workbook.xml.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+      { name: "xl/styles.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF5B3FD6"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs></styleSheet>` },
+    );
+    return zip(files);
+  }
+
+  function summaryRows(rs) {
+    const an = rs.filter((r) => r.analysed);
+    const out = [];
+    const push = (section, label, v) => out.push({ Section: section, Item: label, Count: v, Share: `${pct(v, an.length)}%` });
+    countBy(an, "pos").forEach(([k, v]) => push("Target position", k, v));
+    EXP_BANDS.forEach((b) => push("Experience", b, an.filter((r) => r.expBand === b).length));
+    push("Digital product", "Yes", an.filter((r) => r.dp).length); push("Digital product", "No", an.filter((r) => r.dp === false).length);
+    countBy(an, "edu").forEach(([k, v]) => push("Education", k, v));
+    countBy(an, "loc").forEach(([k, v]) => push("Location", k, v));
+    countBy(an, "gender").forEach(([k, v]) => push("Gender", k, v));
+    AGE_BANDS.forEach((b) => push("Age", b, an.filter((r) => r.ageBand === b).length));
+    out.push({ Section: "Skill average", Item: "User Journey & UX", Count: +avg(an.map((r) => r.ux)).toFixed(1), Share: "" });
+    out.push({ Section: "Skill average", Item: "Technical knowledge", Count: +avg(an.map((r) => r.tech)).toFixed(1), Share: "" });
+    out.push({ Section: "Skill average", Item: "Business & Analytics", Count: +avg(an.map((r) => r.biz)).toFixed(1), Share: "" });
+    return out;
+  }
+
+  function download(kind) {
+    const rs = applyFilters(allRecs()).sort(SORTS[S.sort][1]);
+    if (!rs.length) return toast("Nothing to download in this filter", "bad");
+    if (kind === "zip") {
+      toast(`Preparing ${rs.length} CVs… the download starts in a moment`);
+      location.href = `/api/admin/cv?zip=1&ids=${rs.map((r) => r.id).join(",")}`;
+      return;
+    }
+    const rows = exportRows(rs);
+    if (kind === "xlsx") saveFile(`CVs-${day()}.xlsx`, xlsx([{ name: "CVs", rows }, { name: "Summary", rows: summaryRows(rs) }]));
+    if (kind === "csv") saveFile(`CVs-${day()}.csv`, new Blob([toCsv(rows)], { type: "text/csv;charset=utf-8" }));
+    if (kind === "md") saveFile(`CVs-${day()}.md`, new Blob([toMd("CV sorting report", rows, ["#", "Name", "Phone", "Target position", "Experience (yrs)", "Digital product", "Degree", "Location", "Gender", "Age", "UX (0-10)", "Technical (0-10)", "Business (0-10)", "Product fit (0-100)", "Status"],
+      (r) => `## ${r["#"]}. ${r.Name}\n\n- **Target position:** ${r["Target position"]}\n- **Now:** ${r["Current title"] || "—"}${r.Company ? ` at ${r.Company}` : ""}\n- **Experience:** ${r["Experience (yrs)"]} yrs · Digital product: ${r["Digital product"] || "—"}\n- **Education:** ${r.Degree || "—"}${r.University ? `, ${r.University}` : ""}\n- **Location:** ${r.Location} · **Gender:** ${r.Gender} · **Age:** ${r.Age || "—"}\n- **Scores:** UX ${r["UX (0-10)"]} · Technical ${r["Technical (0-10)"]} · Business ${r["Business (0-10)"]} · Fit ${r["Product fit (0-100)"]}\n- **Phone:** ${r.Phone}${r.Email ? ` · ${r.Email}` : ""}\n- **Status:** ${r.Status}${r.Note ? ` — ${r.Note}` : ""}\n\n${r.Summary}\n\n[Open CV](${r["CV link"]})`)], { type: "text/markdown;charset=utf-8" }));
+  }
+  function downloadIdeas(kind) {
+    const rows = ideaRows(S.data.ideas || []);
+    if (!rows.length) return toast("No ideas yet", "bad");
+    if (kind === "xlsx") saveFile(`Innovator-Board-${day()}.xlsx`, xlsx([{ name: "Ideas", rows }]));
+    if (kind === "csv") saveFile(`Innovator-Board-${day()}.csv`, new Blob([toCsv(rows)], { type: "text/csv;charset=utf-8" }));
+    if (kind === "md") saveFile(`Innovator-Board-${day()}.md`, new Blob([toMd("Innovator Board", rows, ["#", "Date", "Name", "Product / service", "Industry", "Problem it solves"])], { type: "text/markdown;charset=utf-8" }));
+  }
+
+  // ---------- events ----------
+  function toggleIn(arr, v) { const i = arr.indexOf(v); if (i >= 0) arr.splice(i, 1); else arr.push(v); }
+
+  root.addEventListener("click", async (e) => {
+    const stop = e.target.closest("[data-stop]");
+    if (stop) return;
+    const el = e.target.closest("[data-act]");
+    if (!el) { const m = $("#dlm"); if (m && !e.target.closest(".adm-dl")) m.classList.remove("open"); return; }
+    const act = el.dataset.act, v = el.dataset.v, k = el.dataset.k;
+    if (el.tagName === "A" && el.getAttribute("href") === "#") e.preventDefault();
+    if (["range", "sort"].includes(act)) return;
+    switch (act) {
+      case "authtab": S.authTab = v; render(); break;
+      case "view": S.view = v; S.open = null; render(); window.scrollTo(0, 0); break;
+      case "logout": await api("/api/admin/auth", { method: "POST", body: { action: "logout" } }).catch(() => {}); S.user = null; S.data = null; render(); break;
+      case "refresh": S.data = null; render(); loadData(); break;
+      case "theme": { const h = document.documentElement; const t = h.dataset.theme === "light" ? "dark" : "light"; h.dataset.theme = t; try { localStorage.setItem("ti_theme3", t); } catch {} break; }
+      case "togglef": S.showFilters = !S.showFilters; render(); break;
+      case "tf": if (k === "ind") { S.ideaQ = v; render(); break; } toggleIn(S.f[k], v); if (el.dataset.go && S.view === "dash") toast(`Filter: ${v}`); render(); break;
+      case "dp": S.f.dp = S.f.dp === v ? "" : v; render(); break;
+      case "strong": S.f[{ ux: "minUx", tech: "minTech", biz: "minBiz" }[k]] = 7; S.view = "cvs"; render(); window.scrollTo(0, 0); break;
+      case "unf": if (k === "q") S.f.q = ""; else if (k === "dp") S.f.dp = ""; else if (k.startsWith("min")) S.f[k] = 0; else toggleIn(S.f[k], v); render(); break;
+      case "clearf": S.f = { q: "", pos: [], exp: [], dp: "", edu: [], loc: [], gender: [], age: [], status: [], minUx: 0, minTech: 0, minBiz: 0 }; render(); break;
+      case "layout": S.layout = v; saveUi(); render(); break;
+      case "open": S.open = el.dataset.id; render(); break;
+      case "close": S.open = null; render(); break;
+      case "analyse": runAnalysis(); break;
+      case "reanalyse": runAnalysis([el.dataset.id]); break;
+      case "dlmenu": $("#dlm").classList.toggle("open"); break;
+      case "dl": $("#dlm").classList.remove("open"); download(v); break;
+      case "dli": $("#dlm").classList.remove("open"); downloadIdeas(v); break;
+      case "nostar": $$('input[name="star"]', el.closest("form")).forEach((i) => (i.checked = false)); break;
+    }
+  });
+
+  root.addEventListener("input", (e) => {
+    const t = e.target;
+    if (t.id === "fq") { S.f.q = t.value; clearTimeout(t._d); t._d = setTimeout(render, 180); }
+    if (t.id === "iq") { S.ideaQ = t.value; clearTimeout(t._d); t._d = setTimeout(render, 180); }
+    if (t.dataset.act === "range") { S.f[t.dataset.k] = Number(t.value); const b = t.parentElement.querySelector("b"); if (b) b.textContent = t.value === "0" ? "any" : `≥ ${t.value}`; clearTimeout(t._d); t._d = setTimeout(render, 250); }
+  });
+  root.addEventListener("change", (e) => {
+    const t = e.target;
+    if (t.dataset.act === "sort") { S.sort = t.value; saveUi(); render(); }
+    if (t.name === "status" && t.closest("#revForm")) $$(".adm-chip", t.closest(".adm-chips")).forEach((c) => c.classList.toggle("on", c.contains(t)));
+  });
+
+  root.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const fd = Object.fromEntries(new FormData(form).entries());
+    const btn = form.querySelector('button[type="submit"]');
+    if (form.id === "authForm") {
+      const err = $("#authErr");
+      err.textContent = "";
+      btn.disabled = true;
+      try {
+        const res = await api("/api/admin/auth", { method: "POST", body: { ...fd, action: S.authTab, remember: !!fd.remember || S.authTab !== "login" } });
+        S.user = res.user;
+        if (S.authTab === "reset") toast("✅ Password updated — you’re signed in");
+        S.data = null;
+        render();
+        loadData();
+      } catch (x) { err.textContent = x.message; btn.disabled = false; }
+    }
+    if (form.id === "revForm") {
+      const id = form.dataset.id;
+      const ov = {};
+      const num = (k) => { if (fd[k] !== "" && fd[k] !== undefined) ov[k] = Number(fd[k]); };
+      const bool = (k) => { if (fd[k] === "true" || fd[k] === "false") ov[k] = fd[k] === "true"; };
+      ["experienceYears", "age", "productFit", "ux", "technical", "business"].forEach(num);
+      ["digitalProduct", "bsc"].forEach(bool);
+      if (fd.bsc === "true") ov.bachelor = true;
+      ["targetPosition", "gender", "location"].forEach((k) => { if (fd[k]) ov[k] = fd[k]; });
+      btn.disabled = true;
+      try {
+        const res = await api("/api/admin/review", { method: "POST", body: { id, status: fd.status || "new", star: Number(fd.star || 0), note: fd.note || "", ov } });
+        const c = S.data.cvs.find((x) => x.id === id);
+        if (c) c.review = res.review;
+        toast("✅ Saved");
+        render();
+      } catch (x) { toast(x.message, "bad"); btn.disabled = false; }
+    }
+  });
+
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.open) { S.open = null; render(); } });
+
+  // ---------- boot ----------
+  (async () => {
+    try { const r = await api("/api/admin/auth"); S.user = r.user; } catch {}
+    S.loading = false;
+    render();
+    if (S.user) loadData();
+  })();
+})();

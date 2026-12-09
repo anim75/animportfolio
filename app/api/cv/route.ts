@@ -1,9 +1,13 @@
 import { put } from "@vercel/blob";
+import { after } from "next/server";
+import { analysePdf, gatewayToken } from "@/lib/analyze";
+import { putJson } from "@/lib/store";
 
 // Drop CV: stores the PDF + details in the private Blob store and mirrors a row to Google Sheets.
 //   cvs/<id>.pdf        the CV file (private)
 //   cvmeta/<id>.json    { id, ts, name, phone, file, size }
 export const dynamic = "force-dynamic";
+export const maxDuration = 120;
 
 const MAX = 4 * 1024 * 1024; // Vercel functions accept bodies up to 4.5 MB
 const clean = (v: unknown, max: number) =>
@@ -38,6 +42,17 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ error: "Upload failed, please try again." }, { status: 500 });
   }
+
+  // Read the CV with AI in the background so it shows up analysed in the admin panel.
+  const token = gatewayToken(req);
+  after(async () => {
+    try {
+      const a = await analysePdf(buf, fname, token);
+      await putJson(`cvai/${id}/${a.ts}.json`, a);
+    } catch {
+      /* the admin panel can retry analysis later */
+    }
+  });
 
   // Mirror to Google Sheets (same Apps Script web app as the Idea Lab), if configured.
   const hook = process.env.SHEET_WEBHOOK_URL;
