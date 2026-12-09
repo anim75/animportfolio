@@ -507,3 +507,23 @@ html[data-theme=light] .adm{--ok:#16a34a;--wt:#b88a00;--no:#dc2626}
 .adm-status.s-rejected{background:var(--nob);color:var(--no)}
 .adm-cv.st-shortlist::before,.adm-cv.st-interview::before,.adm-cv.st-hired::before{background:var(--ok)}
 .rv-bar .rv-act span{background:none!important}
+
+/* ===== decision buttons: fully filled gradients ===== */
+.adm{--g-ok:linear-gradient(135deg,#34d399 0%,#16a34a 100%);--g-wt:linear-gradient(135deg,#fde047 0%,#eab308 55%,#ca8a04 100%);--g-no:linear-gradient(135deg,#f87171 0%,#dc2626 100%)}
+.rv-act.a-shortlist,.rv-q.q-s{background:var(--g-ok)!important;border-color:transparent!important;color:#fff!important;box-shadow:0 8px 22px rgba(22,163,74,.35)}
+.rv-act.a-waiting,.rv-q.q-w{background:var(--g-wt)!important;border-color:transparent!important;color:#2a1d00!important;box-shadow:0 8px 22px rgba(202,138,4,.32)}
+.rv-act.a-reject,.rv-q.q-r{background:var(--g-no)!important;border-color:transparent!important;color:#fff!important;box-shadow:0 8px 22px rgba(220,38,38,.32)}
+.rv-act.a-shortlist span,.rv-act.a-waiting span,.rv-act.a-reject span{background:rgba(255,255,255,.22)!important}
+.rv-act.a-shortlist b,.rv-act.a-reject b{color:#fff}.rv-act.a-waiting b{color:#2a1d00}
+.rv-act.a-shortlist.on,.rv-act.a-waiting.on,.rv-act.a-reject.on{outline:3px solid color-mix(in srgb,currentColor 35%,transparent);outline-offset:2px}
+@media (hover:hover){
+  .rv-act.a-shortlist:hover,.rv-act.a-waiting:hover,.rv-act.a-reject:hover,.rv-q.q-s:hover,.rv-q.q-w:hover,.rv-q.q-r:hover{filter:brightness(1.08);transform:translateY(-2px)}
+  .rv-act.a-shortlist:hover{background:var(--g-ok)!important}.rv-act.a-waiting:hover{background:var(--g-wt)!important}.rv-act.a-reject:hover{background:var(--g-no)!important}
+  .rv-q.q-s:hover{background:var(--g-ok)!important}.rv-q.q-w:hover{background:var(--g-wt)!important}.rv-q.q-r:hover{background:var(--g-no)!important}
+}
+.rv-bk.bk-shortlist.on{background:var(--g-ok)!important}
+.rv-bk.bk-waiting.on{background:var(--g-wt)!important;color:#2a1d00!important}
+.rv-bk.bk-reject.on{background:var(--g-no)!important}
+.rv-bar .rv-act{box-shadow:none}
+.rv-bar .rv-act span{background:none!important}
+.rv-q.q-s,.rv-q.q-w,.rv-q.q-r{box-shadow:0 3px 10px rgba(0,0,0,.25)}

@@ -476,7 +476,6 @@
       const rm = S.rBucket !== "new";
       return `${head}<div class="rv-list">${list.map((x, i) => `<div class="rv-row" role="button" tabindex="0" data-act="rvgo" data-v="${i}" style="--d:${Math.min(i, 12) * 30}ms"><span class="adm-mav" style="--h:${hue(x.name)}">${esc(initials(x.name))}</span><span class="nm"><b>${esc(x.name)}</b><small>${esc(x.role)} · ${fmtDT(x.ts)}</small></span>${x.analysed ? ring(x.fit, 34) : ""}
         ${rm ? "" : `<span class="rv-quick"><button class="rv-q q-s" data-act="rvset" data-v="shortlist" data-id="${x.id}" title="Shortlist">⭐</button><button class="rv-q q-w" data-act="rvset" data-v="waiting" data-id="${x.id}" title="Waiting">⏳</button><button class="rv-q q-r" data-act="rvset" data-v="reject" data-id="${x.id}" title="Reject">✕</button></span>`}
-        <a class="adm-btn ghost tiny" href="/api/admin/cv?id=${x.id}&download=1" data-stop="1" title="Download PDF">⬇</a>
         ${rm ? `<button class="rv-x" data-act="rvset" data-v="new" data-id="${x.id}" title="Remove from ${bname}" aria-label="Remove from ${bname}">✕</button>` : ""}</div>`).join("")}</div>`;
     }
     const st = bucketOf(r);
@@ -494,7 +493,7 @@
         <div class="rv-meta"><span class="adm-role ${r.role === "Product" ? "" : "biz"}">${esc(r.role)}</span><a href="tel:${esc(r.phone)}">📞 ${esc(r.phone)}</a></div>
         ${info}
         <div class="rv-acts">${actions}</div>
-        <div class="rv-links"><a class="adm-btn ghost tiny" href="/api/admin/cv?id=${r.id}" target="_blank" rel="noopener">↗ Open PDF</a><a class="adm-btn ghost tiny" href="/api/admin/cv?id=${r.id}&download=1">⬇ Download</a><button class="adm-btn ghost tiny" data-act="open" data-id="${r.id}">ℹ Details</button></div>
+
         <p class="rv-keys">Keyboard: ← → to move · S shortlist · W waiting · R reject</p>
       </aside>
     </div>
