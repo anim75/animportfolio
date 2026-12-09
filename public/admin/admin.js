@@ -66,7 +66,7 @@
     const pick = (k, d) => (ov[k] !== undefined && ov[k] !== "" && ov[k] !== null ? ov[k] : a[k] !== undefined ? a[k] : d);
     const analysed = !!cv.ai;
     const r = {
-      id: cv.id, ts: cv.ts, name: cv.name || a.name || "—", phone: cv.phone, role: cv.role || "Not selected", file: cv.file, size: cv.size,
+      id: cv.id, ts: cv.ts, name: cv.name || a.name || "—", phone: cv.phone, role: cv.role || "Product", file: cv.file, size: cv.size,
       email: a.email || "", analysed,
       pos: pick("targetPosition", analysed ? "Other" : "Not analysed"),
       title: a.currentTitle || "", company: a.currentCompany || "",
@@ -242,7 +242,7 @@
     const slider = (k, l) => `<label class="adm-range"><span>${l} <b>${f[k] ? `≥ ${f[k]}` : "any"}</b></span><input type="range" min="0" max="10" step="1" value="${f[k]}" data-act="range" data-k="${k}"></label>`;
     return `
     <div class="adm-card adm-fpanel">
-      ${group("role", "Applied for (role)", [["Product", "Product"], ["DCB & VAS Business", "DCB & VAS Business"], ["Not selected", "Not selected"]], "📌")}
+      ${group("role", "Applied for (role)", [["Product", "Product"], ["DCB & VAS Business", "DCB & VAS Business"]], "📌")}
       ${group("pos", "Target position (AI)", POSITIONS.map((p) => [p, p]), "🎯")}
       <div class="adm-fg"><h4>💻 Digital product experience</h4><div class="adm-chips">
         <button class="adm-chip ${f.dp === "yes" ? "on" : ""}" data-act="dp" data-v="yes">Yes, has worked on digital products <small>${dpc.yes}</small></button>
@@ -381,7 +381,7 @@
     return `<div class="adm-card adm-tablew"><table class="adm-table"><thead><tr><th>#</th><th>Name</th><th>Role</th><th>Phone</th><th>Received</th><th>Target position</th><th>Experience</th><th>Location</th><th>Fit</th><th>Status</th><th>CV</th></tr></thead><tbody>
     ${rs.map((r, i) => `<tr data-act="open" data-id="${r.id}"><td class="sc">${i + 1}</td>
       <td><div class="adm-tc"><span class="adm-mav" style="--h:${hue(r.name)}">${esc(initials(r.name))}</span><b>${esc(r.name)}</b></div></td>
-      <td>${r.role === "Not selected" ? dash : `<span class="adm-role">${esc(r.role)}</span>`}</td>
+      <td><span class="adm-role ${r.role === "Product" ? "" : "biz"}">${esc(r.role)}</span></td>
       <td><a href="tel:${esc(r.phone)}" data-stop="1">${esc(r.phone)}</a></td>
       <td>${fmtDT(r.ts)}</td>
       <td>${r.analysed ? esc(r.pos) : dash}</td>
