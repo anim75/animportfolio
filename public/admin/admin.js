@@ -1040,6 +1040,7 @@
     tx = 0;
     if (Math.abs(dx) > 70 && Math.abs(dy) < 50) dx < 0 ? rvGo(S.rIdx + 1, "in-r") : rvGo(S.rIdx - 1, "in-l");
   }, { passive: true });
+  window.addEventListener("scroll", () => { const t = document.querySelector(".adm-top"); if (t) t.classList.toggle("stuck", window.scrollY > 8); }, { passive: true });
   let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (S.view === "review") mountPdf(); }, 300); });
 
   // ---------- boot ----------
