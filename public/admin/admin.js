@@ -311,6 +311,7 @@
     return `
     ${topbar(`Hi ${esc(S.user.name.split(" ")[0])} 👋`, "Here’s your hiring picture. Tap any bar to filter — everything updates instantly.")}
     ${analyseBanner(all)}
+    ${aiCard()}
     ${filterBar(rs)}
     <div class="adm-kpis">
       ${kpi("📄", rs.length, "CVs received", `${rs.filter((r) => r.ts > week).length} this week`, 'data-act="view" data-v="cvs"')}
@@ -498,6 +499,115 @@
     render();
   }
 
+
+  // ---------- Claude assistant ----------
+  const AI = { open: false, msgs: [], busy: false };
+  const SUGGEST = [
+    "Who are the top 5 candidates for the Product role, and why?",
+    "Who has DCB, VAS or telecom experience?",
+    "Summarise the CVs received this week",
+    "Compare my shortlisted candidates in a table",
+    "Which candidates are strong in both UX and business?",
+    "How is my website traffic doing?",
+  ];
+  function md(src) {
+    const cvChip = (id, name) => `<button class="ai-cv" data-cv="${esc(id)}">👤 ${esc(name)}</button>`;
+    let t = esc(src);
+    t = t.replace(/\[\[cv:([^|\]]+)\|([^\]]+)\]\]/g, (_, id, n) => cvChip(id, n));
+    const inline = (x) => x.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1<i>$2</i>");
+    const lines = t.split("\n");
+    let out = "", list = null, table = [];
+    const flushList = () => { if (list) { out += `</${list}>`; list = null; } };
+    const flushTable = () => {
+      if (!table.length) return;
+      const cells = (r) => r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+      const body = table.map(cells).filter((cs) => !cs.every((c) => /^:?-{2,}:?$/.test(c)));
+      out += `<div class="ai-tw"><table>${body.map((cs, i) => `<tr>${cs.map((c) => (i ? `<td>${inline(c)}</td>` : `<th>${inline(c)}</th>`)).join("")}</tr>`).join("")}</table></div>`;
+      table = [];
+    };
+    for (const raw of lines) {
+      const l = raw.trimEnd();
+      if (/^\s*\|.*\|\s*$/.test(l)) { flushList(); table.push(l); continue; }
+      flushTable();
+      let m;
+      if ((m = l.match(/^\s*#{1,4}\s+(.*)/))) { flushList(); out += `<h4>${inline(m[1])}</h4>`; }
+      else if ((m = l.match(/^\s*[-•*]\s+(.*)/))) { if (list !== "ul") { flushList(); out += "<ul>"; list = "ul"; } out += `<li>${inline(m[1])}</li>`; }
+      else if ((m = l.match(/^\s*\d+[.)]\s+(.*)/))) { if (list !== "ol") { flushList(); out += "<ol>"; list = "ol"; } out += `<li>${inline(m[1])}</li>`; }
+      else if (!l.trim()) { flushList(); }
+      else { flushList(); out += `<p>${inline(l)}</p>`; }
+    }
+    flushList(); flushTable();
+    return out;
+  }
+  let aiEl, aiFab;
+  function aiMount() {
+    if (aiEl) return;
+    aiFab = document.createElement("button");
+    aiFab.className = "ai-fab";
+    aiFab.innerHTML = '<span class="ai-spark">✨</span><b>Ask Claude</b>';
+    aiFab.onclick = () => aiToggle(true);
+    aiEl = document.createElement("div");
+    aiEl.className = "ai-panel adm";
+    aiEl.innerHTML = `<div class="ai-bg" data-ai="close"></div><div class="ai-box">
+      <header><span class="ai-logo">✨</span><div><b>Claude assistant</b><small>Knows every CV, idea and visit</small></div><button class="adm-icon" data-ai="clear" title="New chat">↺</button><button class="adm-icon" data-ai="close" aria-label="Close">✕</button></header>
+      <div class="ai-msgs" id="aiMsgs"></div>
+      <form class="ai-form" id="aiForm"><textarea id="aiIn" rows="1" placeholder="Ask about candidates, ideas or traffic…"></textarea><button class="ai-send" type="submit" aria-label="Send">➤</button></form>
+    </div>`;
+    document.body.appendChild(aiFab);
+    document.body.appendChild(aiEl);
+    aiEl.addEventListener("click", (e) => {
+      const a = e.target.closest("[data-ai]");
+      if (a) { if (a.dataset.ai === "close") aiToggle(false); if (a.dataset.ai === "clear") { AI.msgs = []; aiDraw(); } if (a.dataset.ai === "ask") aiAsk(a.dataset.q); return; }
+      const c = e.target.closest("[data-cv]");
+      if (c && S.data && S.data.cvs.some((x) => x.id === c.dataset.cv)) { if (innerWidth < 900) aiToggle(false); S.open = c.dataset.cv; render(); }
+    });
+    const inp = aiEl.querySelector("#aiIn");
+    inp.addEventListener("input", () => { inp.style.height = "auto"; inp.style.height = Math.min(140, inp.scrollHeight) + "px"; });
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); aiEl.querySelector("#aiForm").requestSubmit(); } });
+    aiEl.querySelector("#aiForm").addEventListener("submit", (e) => { e.preventDefault(); const q = inp.value.trim(); if (q) { inp.value = ""; inp.style.height = "auto"; aiAsk(q); } });
+    aiDraw();
+  }
+  function aiToggle(open) {
+    AI.open = open;
+    aiEl.classList.toggle("open", open);
+    aiFab.classList.toggle("hide", open);
+    if (open) setTimeout(() => aiEl.querySelector("#aiIn").focus(), 250);
+  }
+  function aiDraw() {
+    const box = aiEl.querySelector("#aiMsgs");
+    if (!AI.msgs.length) {
+      box.innerHTML = `<div class="ai-hello"><div class="ai-orb">✨</div><h3>Hi ${esc(S.user ? S.user.name.split(" ")[0] : "")}, what do you want to know?</h3><p>I can rank candidates, compare people, find skills and summarise your website traffic.</p><div class="ai-sugs">${SUGGEST.map((q) => `<button data-ai="ask" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div></div>`;
+      return;
+    }
+    box.innerHTML = AI.msgs.map((m) => (m.role === "user" ? `<div class="ai-m me">${esc(m.content)}</div>` : `<div class="ai-m bot">${m.content ? md(m.content) : '<span class="ai-dots"><i></i><i></i><i></i></span>'}${m.err ? `<p class="ai-err">${esc(m.err)}</p>` : ""}</div>`)).join("");
+    box.scrollTop = box.scrollHeight;
+  }
+  async function aiAsk(q) {
+    if (AI.busy) return;
+    aiMount();
+    aiToggle(true);
+    AI.msgs.push({ role: "user", content: q });
+    const bot = { role: "assistant", content: "" };
+    AI.msgs.push(bot);
+    AI.busy = true;
+    aiDraw();
+    try {
+      const r = await fetch("/api/admin/assistant", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: AI.msgs.filter((m) => m !== bot && !m.err).map((m) => ({ role: m.role, content: m.content })) }) });
+      if (!r.ok || !r.body) { const j = await r.json().catch(() => ({})); throw new Error(j.error || `Request failed (${r.status})`); }
+      const rd = r.body.getReader(), dec = new TextDecoder();
+      let last = 0;
+      for (;;) { const { done, value } = await rd.read(); if (done) break; bot.content += dec.decode(value, { stream: true }); if (Date.now() - last > 60) { aiDraw(); last = Date.now(); } }
+      if (!bot.content.trim()) throw new Error("No answer came back — try again.");
+    } catch (e) { bot.err = e.message; }
+    AI.busy = false;
+    aiDraw();
+  }
+  function aiCard() {
+    return `<section class="adm-card ai-card"><div class="ai-ch"><span class="ai-logo">✨</span><div><h3>Ask Claude to analyse your candidates</h3><p>Rank, compare, find skills or summarise — in plain English.</p></div></div>
+      <form class="ai-inline" id="aiInline"><input id="aiInlineQ" placeholder="e.g. Who are the best 5 for DCB & VAS Business?"><button class="adm-btn pri sm" type="submit">Ask ✨</button></form>
+      <div class="ai-sugs">${SUGGEST.slice(0, 4).map((q) => `<button type="button" data-act="aiask" data-v="${esc(q)}">${esc(q)}</button>`).join("")}</div></section>`;
+  }
+
   // ---------- review (slide by slide) ----------
   const BUCKETS = [["new", "To review", "📥"], ["shortlist", "Shortlisted", "⭐"], ["waiting", "Waiting", "⏳"], ["reject", "Rejected", "✕"]];
   const bucketOf = (r) => (r.status === "rejected" ? "reject" : r.status === "maybe" ? "waiting" : ["shortlist", "interview", "hired"].includes(r.status) ? "shortlist" : "new");
@@ -668,8 +778,9 @@
   function render() {
     const y = window.scrollY;
     if (S.loading) { root.innerHTML = `<div class="adm-boot"><span class="adm-spin"></span> Loading…</div>`; return; }
-    if (!S.user) { root.className = "adm"; root.innerHTML = authView(); return; }
-    root.className = "adm in";
+    if (!S.user) { root.className = "adm"; root.innerHTML = authView(); if (aiFab) { aiFab.classList.add("hide"); aiToggle(false); } return; }
+    root.className = root.className.includes("menu-open") ? "adm in menu-open" : "adm in";
+    aiMount(); aiFab.classList.toggle("hide", AI.open);
     if (!S.data) { root.innerHTML = shell(`<div class="adm-boot"><span class="adm-spin"></span> Loading CVs and ideas…</div>`); return; }
     const v = S.view === "review" ? reviewView() : S.view === "cvs" ? cvsView() : S.view === "ideas" ? ideasView() : S.view === "users" ? usersView() : S.view === "traffic" ? trafficView() : dashView();
     const fq = document.activeElement && document.activeElement.id;
@@ -873,6 +984,7 @@
         if (v === "xlsx") saveFile(`Traffic-${day()}.xlsx`, xlsx([{ name: "Visits", rows }, { name: "Per day", rows: daily }]));
         else saveFile(`Traffic-${day()}.csv`, new Blob([toCsv(rows)], { type: "text/csv;charset=utf-8" }));
         break; }
+      case "aiask": aiAsk(v); break;
       case "togglef": S.showFilters = !S.showFilters; render(); break;
       case "tf": if (k === "ind") { S.ideaQ = v; render(); break; } toggleIn(S.f[k], v); if (el.dataset.go && S.view === "dash") toast(`Filter: ${v}`); render(); break;
       case "dp": S.f.dp = S.f.dp === v ? "" : v; render(); break;
@@ -908,6 +1020,7 @@
     const form = e.target;
     const fd = Object.fromEntries(new FormData(form).entries());
     const btn = form.querySelector('button[type="submit"]');
+    if (form.id === "aiInline") { const q = $("#aiInlineQ").value.trim(); if (q) aiAsk(q); return; }
     if (form.id === "authForm") {
       const err = $("#authErr");
       err.textContent = "";

@@ -1,0 +1,35 @@
+import { listAll, mapLimit, newestPerId, readJson } from "./store";
+import type { View } from "./traffic";
+
+export type CvMeta = { id: string; ts: number; name: string; phone: string; role?: string; file: string; size: number };
+export type CvItem = CvMeta & { ai: Record<string, unknown> | null; review: Record<string, unknown> | null };
+
+export async function loadCvs(): Promise<CvItem[]> {
+  const [metaB, aiB, revB] = await Promise.all([listAll("cvmeta/"), listAll("cvai/"), listAll("cvreview/")]);
+  const ai = newestPerId(aiB, "cvai/");
+  const rev = newestPerId(revB, "cvreview/");
+  const out = await mapLimit(metaB, 16, async (b) => {
+    const m = await readJson<CvMeta>(b.pathname, b);
+    if (!m) return null;
+    const a = ai.get(m.id);
+    const r = rev.get(m.id);
+    const [aj, rj] = await Promise.all([a ? readJson<Record<string, unknown>>(a.pathname, a) : null, r ? readJson<Record<string, unknown>>(r.pathname, r) : null]);
+    return { ...m, ai: aj, review: rj };
+  });
+  return out.filter((x): x is CvItem => !!x);
+}
+
+export async function loadIdeas() {
+  const b = await listAll("ideas/");
+  return (await mapLimit(b, 16, (x) => readJson<Record<string, unknown>>(x.pathname, x))).filter(Boolean) as Record<string, unknown>[];
+}
+
+export async function loadViews(days: number): Promise<View[]> {
+  const since = Date.now() - days * 86400000;
+  const blobs = (await listAll("traffic/")).filter((b) => {
+    const m = b.pathname.match(/^traffic\/(\d+)-/);
+    return m && Number(m[1]) >= since - 86400000;
+  });
+  const parts = await mapLimit(blobs, 16, (b) => readJson<View[]>(b.pathname, b));
+  return parts.flatMap((p) => p || []).filter((v) => v[0] >= since);
+}
