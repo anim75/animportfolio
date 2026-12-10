@@ -520,8 +520,7 @@
     if (!wrap || !cv) return;
     const wr = wrap.getBoundingClientRect(), cr = cv.getBoundingClientRect();
     const gapL = cr.left - wr.left, gapR = wr.right - cr.right;
-    wrap.style.setProperty("--al", Math.max(10, gapL - 58) + "px");
-    wrap.style.setProperty("--ar", Math.max(10, gapR - 58) + "px");
+    void gapL; void gapR; // arrows now sit outside the viewer (fixed)
   }
   async function mountPdf() {
     const box = $("#rvDoc");

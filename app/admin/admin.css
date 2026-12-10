@@ -777,3 +777,14 @@ body:has(.rv-docwrap.full) .rv-bar{z-index:90!important}
 }
 .rv-side-arrow.l{left:var(--al,14px)}.rv-side-arrow.r{right:var(--ar,14px)}
 .rv-side-arrow{transition:left .3s,right .3s,transform .2s,background .2s,opacity .2s}
+
+/* arrows fixed outside the CV viewer, a little away from the page */
+@media (min-width:901px){
+  .rv-docwrap{margin:0 62px}
+  .rv-side-arrow{position:absolute;top:50%}
+  .rv-side-arrow.l{left:-60px!important}
+  .rv-side-arrow.r{right:-60px!important}
+  .rv-docwrap.full{margin:0}
+  .rv-docwrap.full .rv-side-arrow{display:none!important}
+  .rv-side-arrow{transition:transform .2s,background .2s,opacity .2s}
+}
