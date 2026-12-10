@@ -181,7 +181,7 @@
     const enter = S.anim ? " enter" : "";
     S.anim = false;
     return `
-    <div class="adm-mbar"><button class="adm-burger" data-act="menu" aria-label="Open menu"><i></i><i></i><i></i></button><b>${VIEW_TITLES[S.view] || "Admin"}</b><button class="adm-icon" data-act="theme" title="Switch theme">◐</button></div>
+    <div class="adm-mbar"><button class="adm-burger" data-act="menu" aria-label="Open menu"><i></i><i></i><i></i></button><b>${VIEW_TITLES[S.view] || "Admin"}</b>${S.view === "review" ? rvSearchBtn("mob") : ""}<button class="adm-icon" data-act="theme" title="Switch theme">◐</button></div>
     <div class="adm-sbg" data-act="menu"></div>
     <aside class="adm-side">
       <div class="adm-sidehead"><a class="adm-brand" href="/"><span class="adm-av"><img src="/assets/avatar.jpg" alt=""></span><span>Admin</span></a><button class="adm-icon adm-sclose" data-act="menu" aria-label="Close menu">✕</button></div>
@@ -453,11 +453,19 @@
   const bucketOf = (r) => (r.status === "rejected" ? "reject" : r.status === "maybe" ? "waiting" : ["shortlist", "interview", "hired"].includes(r.status) ? "shortlist" : "new");
   const BUCKET_STATUS = { new: "new", shortlist: "shortlist", waiting: "maybe", reject: "rejected" };
   const roleMatch = (r) => S.rRole === "all" || r.role === S.rRole;
+  const SEARCH_IC = `<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>`;
+  const qMatch = (r) => {
+    const q = (S.rq || "").trim().toLowerCase();
+    if (!q) return true;
+    const hay = [r.name, r.phone, r.email, r.pos, r.title, r.company, r.loc, r.uni, r.degree, r.file, r.role].join(" ").toLowerCase();
+    return q.split(/\s+/).every((w) => hay.includes(w) || hay.replace(/[\s+-]/g, "").includes(w.replace(/[\s+-]/g, "")));
+  };
+  const rvSearchBtn = (cls = "") => `<button class="rv-sbtn ${cls} ${S.rqOpen || S.rq ? "on" : ""}" data-act="rvsearch" title="Search CVs" aria-label="Search CVs">${SEARCH_IC}</button>`;
   function reviewList() {
-    return allRecs().filter(roleMatch).filter((r) => bucketOf(r) === S.rBucket).sort((a, b) => b.ts - a.ts);
+    return allRecs().filter(qMatch).filter(roleMatch).filter((r) => bucketOf(r) === S.rBucket).sort((a, b) => b.ts - a.ts);
   }
   function reviewView() {
-    const all = allRecs();
+    const all = allRecs().filter(qMatch);
     const inRole = all.filter(roleMatch);
     const list = reviewList();
     if (S.rIdx >= list.length) S.rIdx = Math.max(0, list.length - 1);
@@ -470,7 +478,7 @@
     const tools = `<div class="rv-tools"><div class="adm-seg"><button class="${S.rMode === "slides" ? "on" : ""}" data-act="rvmode" data-v="slides">🖼 Slides</button><button class="${S.rMode === "list" ? "on" : ""}" data-act="rvmode" data-v="list">☰ List</button></div>
       <button class="adm-btn pri sm rv-imp" data-act="import">⬆ Import CVs</button><button class="adm-btn ghost sm" data-act="rvzip" ${list.length ? "" : "disabled"}>⬇ Download all PDFs (${list.length})</button></div>`;
     const bname = BUCKETS.find((b) => b[0] === S.rBucket)[1];
-    const head = `<header class="adm-top rv-top"><div class="rv-title"><h1>Review CVs</h1><p>Sort every CV into a pipeline.</p></div>${buckets}</header><div class="rv-topctl ${S.rMode === "slides" && list.length ? "web-hide" : ""}">${roles}${tools}</div>`;
+    const head = `<header class="adm-top rv-top"><div class="rv-title"><h1>Review CVs ${rvSearchBtn("web")}</h1><p>Sort every CV into a pipeline.</p></div>${buckets}</header>${S.rqOpen || S.rq ? `<div class="rv-search">${SEARCH_IC}<input id="rvQ" type="search" placeholder="Search name, phone, position, location…" value="${esc(S.rq || "")}" autocomplete="off"><span class="rv-scount">${S.rq ? `${all.length} found` : ""}</span><button class="rv-sx" data-act="rvsearchclose" aria-label="Close search">✕</button></div>` : ""}<div class="rv-topctl ${S.rMode === "slides" && list.length ? "web-hide" : ""}">${roles}${tools}</div>`;
     if (!list.length) {
       return `${head}<div class="adm-card rv-empty"><div class="rv-emo">${S.rBucket === "new" ? "🎉" : "📭"}</div><h3>${S.rBucket === "new" ? "All caught up!" : `No CVs in ${bname}`}</h3><p>${S.rBucket === "new" ? "Every CV in this tab has been sorted." : "CVs you move here will show up in this list."}</p><button class="adm-btn pri sm" data-act="import" style="margin-top:14px">⬆ Import CVs</button></div>`;
     }
@@ -997,6 +1005,8 @@
       case "zoom": { const d = Number(v); S.zoom = d === 0 ? 1 : Math.max(0.5, Math.min(3, Math.round((S.zoom + d * 0.15) * 100) / 100)); const pctEl = $("#rvZoomPct"); if (pctEl) pctEl.textContent = Math.round(S.zoom * 100) + "%"; mountPdf(); break; }
       case "full": setFull(!S.full); break;
       case "import": openImport(); break;
+      case "rvsearch": S.rqOpen = !(S.rqOpen || S.rq); if (!S.rqOpen) S.rq = ""; S.rIdx = 0; render(); if (S.rqOpen) setTimeout(() => { const i = $("#rvQ"); if (i) i.focus(); }, 30); break;
+      case "rvsearchclose": S.rqOpen = false; S.rq = ""; S.rIdx = 0; render(); break;
       case "rvrolemove": rvMoveRole(el.dataset.id, v); break;
       case "rvprev": rvGo(S.rIdx - 1, "in-l"); break;
       case "rvnext": rvGo(S.rIdx + 1, "in-r"); break;
@@ -1030,6 +1040,7 @@
   root.addEventListener("input", (e) => {
     const t = e.target;
     if (t.id === "fq") { S.f.q = t.value; clearTimeout(t._d); t._d = setTimeout(render, 180); }
+    if (t.id === "rvQ") { S.rq = t.value; clearTimeout(t._d); t._d = setTimeout(() => { S.rIdx = 0; render(); const i = $("#rvQ"); if (i) { i.focus(); const n = i.value.length; i.setSelectionRange(n, n); } }, 200); }
     if (t.id === "iq") { S.ideaQ = t.value; clearTimeout(t._d); t._d = setTimeout(render, 180); }
     if (t.dataset.act === "range") { S.f[t.dataset.k] = Number(t.value); const b = t.parentElement.querySelector("b"); if (b) b.textContent = t.value === "0" ? "any" : `≥ ${t.value}`; clearTimeout(t._d); t._d = setTimeout(render, 250); }
   });
@@ -1080,7 +1091,7 @@
 
   root.addEventListener("keydown", (e) => { const row = e.target.closest && e.target.closest('.rv-row'); if (row && e.key === 'Enter') row.click(); });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { if (S.full) { setFull(false); return; } if (S.open) { S.open = null; render(); } root.classList.remove("menu-open"); return; }
+    if (e.key === "Escape") { if (e.target && e.target.id === "rvQ") { S.rqOpen = false; S.rq = ""; S.rIdx = 0; render(); return; } if (S.full) { setFull(false); return; } if (S.open) { S.open = null; render(); } root.classList.remove("menu-open"); return; }
     if (S.view !== "review" || S.rMode !== "slides" || S.open || !S.user || /input|textarea|select/i.test((e.target.tagName || ""))) return;
     const list = reviewList(); const r = list[S.rIdx];
     if (e.key === "+" || e.key === "=") { S.zoom = Math.min(3, Math.round((S.zoom + 0.15) * 100) / 100); render(); return; }

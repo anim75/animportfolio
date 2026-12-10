@@ -835,3 +835,17 @@ body:has(.rv-docwrap.full) .rv-bar{z-index:90!important}
 .imp-dups-l i{font-style:normal;font-weight:700;color:var(--warn);margin-left:2px}
 .imp-dups-a{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
 .imp-del{background:var(--warn)!important;color:#1a1200!important;border-color:var(--warn)!important;font-weight:700}
+
+/* ---------- Review CVs search ---------- */
+.rv-title h1{display:flex;align-items:center;gap:10px}
+.rv-sbtn{width:34px;height:34px;border-radius:50%!important;display:inline-grid!important;place-items:center;font-size:15px;background:var(--chip)!important;border:1px solid var(--line)!important;color:var(--tx);flex:none;transition:border-color .2s,color .2s}
+.rv-sbtn.on{border-color:var(--c0)!important;color:var(--c0)}
+@media(hover:hover){.rv-sbtn:hover{border-color:var(--c0)!important;color:var(--c0)}}
+.rv-sbtn.mob{display:none!important}
+.rv-search{display:flex;align-items:center;gap:10px;margin:0 0 14px;padding:4px 6px 4px 14px;border-radius:999px;border:1px solid var(--c0);background:var(--card);box-shadow:0 0 0 4px color-mix(in srgb,var(--c0) 14%,transparent);color:var(--c0);font-size:15px;animation:rvsin .2s ease}
+@keyframes rvsin{from{opacity:0;transform:translateY(-6px)}}
+.adm .rv-search input{flex:1;border:0!important;background:none!important;box-shadow:none!important;padding:8px 0!important;color:var(--tx);font-size:14.5px;min-width:0}
+.rv-search input::-webkit-search-cancel-button{display:none}
+.rv-scount{font-size:12px;font-weight:600;color:var(--tx);opacity:.6;white-space:nowrap}
+.rv-sx{width:30px;height:30px;border-radius:50%!important;display:grid!important;place-items:center;font-size:12px;color:var(--tx);background:var(--chip)!important;flex:none}
+@media (max-width:900px){.rv-sbtn.web{display:none!important}.rv-sbtn.mob{display:inline-grid!important;width:38px;height:38px}.rv-search{margin:0 0 12px}}
