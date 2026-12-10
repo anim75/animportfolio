@@ -10,7 +10,7 @@ export default function Hero() {
       <div className="ctas rv d3"><a href="#products" className="btn btn-solid mag"><span className="shine"></span>See my work <span className="ar">→</span></a><a href="#ideas" className="btn btn-ghost mag">💡 Share Idea <span className="ar">→</span></a></div>
     </div>
     <div className="st3 rv d2" id="st3"><div className="scene" id="scene">
-      <div className="ly l1"><div className="ring"></div><div className="im"><img src="/assets/hero-tanjim.jpg" alt="Tanjim Imtial" /></div><div className="shine3"></div></div>
+      <div className="ly l1"><div className="ring"></div><div className="im"><img src="/assets/hero-tanjim2.jpg" alt="Tanjim Imtial" /></div><div className="shine3"></div></div>
       <span className="fz f3"><b></b>Product Manager · Dhaka</span>
     </div></div>
   </div>
