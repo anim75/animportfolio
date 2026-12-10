@@ -788,3 +788,42 @@ body:has(.rv-docwrap.full) .rv-bar{z-index:90!important}
   .rv-docwrap.full .rv-side-arrow{display:none!important}
   .rv-side-arrow{transition:transform .2s,background .2s,opacity .2s}
 }
+
+/* ---------- Import CVs modal ---------- */
+.imp{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:16px;min-height:0!important;opacity:0;pointer-events:none;transition:opacity .2s}
+.imp.open{opacity:1;pointer-events:auto}
+.imp-bg{position:absolute;inset:0;background:rgba(8,6,20,.55);backdrop-filter:blur(4px)}
+.imp-box{position:relative;width:min(560px,100%);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;gap:14px;padding:20px;border-radius:var(--r);background:var(--bg);border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.35);transform:translateY(12px);transition:transform .25s}
+.imp.open .imp-box{transform:none}
+.imp-box>header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:0;margin:0;position:static;background:none;border:0}
+.imp-box h3{margin:0;font-size:20px}
+.imp-box header p{margin:4px 0 0;font-size:13px;opacity:.7}
+.imp-role{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+.imp-role span{opacity:.7;margin-right:2px}
+.imp-role button{padding:7px 14px!important;border-radius:999px!important;border:1px solid var(--line)!important;background:var(--chip)!important;font-size:13px;font-weight:600}
+.imp-role button.on{background:var(--c0)!important;border-color:var(--c0)!important;color:#fff!important}
+.imp-drop{display:flex;flex-direction:column;align-items:center;gap:4px;padding:26px 16px;border:2px dashed var(--line2);border-radius:16px;cursor:pointer;text-align:center;transition:border-color .2s,background .2s}
+.imp-drop:hover,.imp-drop.on{border-color:var(--c0);background:color-mix(in srgb,var(--c0) 8%,transparent)}
+.imp-drop .imp-ic{font-size:26px;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--c0) 16%,transparent);color:var(--c0);margin-bottom:4px}
+.imp-drop small{opacity:.65;font-size:12px}
+.imp-sum{display:flex;gap:8px;flex-wrap:wrap;font-size:12.5px;font-weight:600}
+.imp-sum span{padding:4px 10px;border-radius:999px;background:var(--chip)}
+.imp-sum .ok{color:var(--good)}.imp-sum .dup{color:var(--warn)}.imp-sum .bad{color:var(--bad)}
+.imp-list{overflow:auto;min-height:0;display:flex;flex-direction:column;gap:6px;max-height:40vh}
+.imp-row{display:grid;grid-template-columns:24px 1fr auto;gap:10px;align-items:center;padding:9px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:13px}
+.imp-row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.imp-row .st{font-size:12px;opacity:.75;text-align:right}
+.imp-row .ic{text-align:center;font-weight:700}
+.imp-row.st-added .ic,.imp-row.st-added .st{color:var(--good);opacity:1}
+.imp-row.st-dup .ic,.imp-row.st-same .ic,.imp-row.st-dup .st,.imp-row.st-same .st{color:var(--warn);opacity:1}
+.imp-row.st-bad .ic,.imp-row.st-bad .st{color:var(--bad);opacity:1}
+.imp-row.st-up .ic{animation:admspin 1s linear infinite;display:inline-block}
+.imp-box>footer{display:flex;justify-content:space-between;align-items:center;padding:0;margin:0;background:none;border:0;position:static}
+@media(max-width:560px){.imp{place-items:end center;padding:0}.imp-box{border-radius:22px 22px 0 0;width:100%;max-height:92dvh}.imp-row{grid-template-columns:20px 1fr}.imp-row .st{grid-column:2;text-align:left}}
+
+/* ---------- Move CV between roles ---------- */
+.rv-move{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px}
+.rv-move>span{opacity:.7;margin-right:2px}
+.rv-move button{padding:6px 12px!important;border-radius:999px!important;border:1px solid var(--line)!important;background:var(--chip)!important;font-size:12.5px;font-weight:600;transition:border-color .2s}
+.rv-move button.on{border-color:var(--c0)!important;color:var(--c0)!important;background:color-mix(in srgb,var(--c0) 12%,transparent)!important}
+@media(hover:hover){.rv-move button:not(.on):hover{border-color:var(--c0)!important}}

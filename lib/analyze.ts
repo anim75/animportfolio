@@ -24,6 +24,7 @@ export type CvAnalysis = {
   model: string;
   name: string;
   email: string;
+  phone: string;
   targetPosition: string;
   currentTitle: string;
   currentCompany: string;
@@ -55,6 +56,7 @@ Read the attached CV and return ONLY a JSON object (no markdown, no commentary) 
 {
  "name": string,
  "email": string,                       // "" if none
+ "phone": string,                       // mobile number as written in the CV, "" if none
  "targetPosition": one of ${JSON.stringify(POSITIONS)},  // the role this person is best suited for / applying for, based on the CV title and experience
  "currentTitle": string,                // most recent job title, "" if fresher
  "currentCompany": string,
@@ -97,6 +99,7 @@ function normalise(o: Record<string, unknown>, model: string): CvAnalysis {
     model,
     name: str(o.name, 80),
     email: str(o.email, 120),
+    phone: str(o.phone, 24),
     targetPosition: pos,
     currentTitle: str(o.currentTitle, 100),
     currentCompany: str(o.currentCompany, 100),

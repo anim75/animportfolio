@@ -2,6 +2,7 @@ import { put } from "@vercel/blob";
 import { after } from "next/server";
 import { analysePdf, gatewayToken } from "@/lib/analyze";
 import { putJson } from "@/lib/store";
+import { markHash, sha256 } from "@/lib/cvhash";
 
 // Drop CV: stores the PDF + details in the private Blob store and mirrors a row to Google Sheets.
 //   cvs/<id>.pdf        the CV file (private)
@@ -42,6 +43,9 @@ export async function POST(req: Request) {
     const opts: any = { access: "private", addRandomSuffix: false };
     await put(`cvs/${id}.pdf`, buf, { ...opts, contentType: "application/pdf" });
     await put(`cvmeta/${id}.json`, JSON.stringify({ id, ts, name, phone, role, file: fname, size: file.size }), { ...opts, contentType: "application/json" });
+    const h = sha256(buf);
+    await markHash(h, id);
+    await putJson(`cvhashed/${id}.json`, { h });
   } catch {
     return Response.json({ error: "Upload failed, please try again." }, { status: 500 });
   }

@@ -66,7 +66,7 @@
     const pick = (k, d) => (ov[k] !== undefined && ov[k] !== "" && ov[k] !== null ? ov[k] : a[k] !== undefined ? a[k] : d);
     const analysed = !!cv.ai;
     const r = {
-      id: cv.id, ts: cv.ts, name: cv.name || a.name || "—", phone: cv.phone, role: cv.role || "Product", file: cv.file, size: cv.size,
+      id: cv.id, ts: cv.ts, name: (cv.imported && a.name) || cv.name || a.name || "—", phone: cv.phone || a.phone || "", imported: !!cv.imported, role: (cv.review && cv.review.ov && cv.review.ov.role) || cv.role || "Product", file: cv.file, size: cv.size,
       email: a.email || "", analysed,
       pos: pick("targetPosition", analysed ? "Other" : "Not analysed"),
       title: a.currentTitle || "", company: a.currentCompany || "",
@@ -468,11 +468,11 @@
     const buckets = `<div class="rv-buckets">${BUCKETS.map(([k, l, i]) => { const n = bcount(k); return `<button class="rv-bk bk-${k} ${S.rBucket === k ? "on" : ""}" data-act="rvbucket" data-v="${k}"><span class="bk-ic">${i}</span><span class="bk-tx"><b>${n}</b><small>${l}</small></span><i class="bk-bar" style="--p:${Math.round((n / tot) * 100)}%"></i></button>`; }).join("")}</div>`;
     const roles = `<div class="rv-roles">${[["all", "All roles"], ["Product", "Product"], ["DCB & VAS Business", "DCB & VAS Business"]].map(([k, l]) => `<button class="${S.rRole === k ? "on" : ""}" data-act="rvrole" data-v="${esc(k)}">${l}<em>${rcount(k)}</em></button>`).join("")}</div>`;
     const tools = `<div class="rv-tools"><div class="adm-seg"><button class="${S.rMode === "slides" ? "on" : ""}" data-act="rvmode" data-v="slides">🖼 Slides</button><button class="${S.rMode === "list" ? "on" : ""}" data-act="rvmode" data-v="list">☰ List</button></div>
-      <button class="adm-btn ghost sm" data-act="rvzip" ${list.length ? "" : "disabled"}>⬇ Download all PDFs (${list.length})</button></div>`;
+      <button class="adm-btn pri sm rv-imp" data-act="import">⬆ Import CVs</button><button class="adm-btn ghost sm" data-act="rvzip" ${list.length ? "" : "disabled"}>⬇ Download all PDFs (${list.length})</button></div>`;
     const bname = BUCKETS.find((b) => b[0] === S.rBucket)[1];
     const head = `<header class="adm-top rv-top"><div class="rv-title"><h1>Review CVs</h1><p>Sort every CV into a pipeline.</p></div>${buckets}</header><div class="rv-topctl ${S.rMode === "slides" && list.length ? "web-hide" : ""}">${roles}${tools}</div>`;
     if (!list.length) {
-      return `${head}<div class="adm-card rv-empty"><div class="rv-emo">${S.rBucket === "new" ? "🎉" : "📭"}</div><h3>${S.rBucket === "new" ? "All caught up!" : `No CVs in ${bname}`}</h3><p>${S.rBucket === "new" ? "Every CV in this tab has been sorted." : "CVs you move here will show up in this list."}</p></div>`;
+      return `${head}<div class="adm-card rv-empty"><div class="rv-emo">${S.rBucket === "new" ? "🎉" : "📭"}</div><h3>${S.rBucket === "new" ? "All caught up!" : `No CVs in ${bname}`}</h3><p>${S.rBucket === "new" ? "Every CV in this tab has been sorted." : "CVs you move here will show up in this list."}</p><button class="adm-btn pri sm" data-act="import" style="margin-top:14px">⬆ Import CVs</button></div>`;
     }
     if (S.rMode === "list") {
       const rm = S.rBucket !== "new";
@@ -495,7 +495,8 @@
       </div>
       <aside class="rv-side">
         <div class="rv-who"><span class="adm-mav lg" style="--h:${hue(r.name)}">${esc(initials(r.name))}</span><div class="nm"><b>${esc(r.name)}</b><small>${fmtDT(r.ts)}</small></div>${r.analysed ? ring(r.fit, 48) : ""}</div>
-        <div class="rv-meta"><span class="adm-role ${r.role === "Product" ? "" : "biz"}">${esc(r.role)}</span><a href="tel:${esc(r.phone)}">📞 ${esc(r.phone)}</a></div>
+        <div class="rv-meta">${r.phone ? `<a href="tel:${esc(r.phone)}">📞 ${esc(r.phone)}</a>` : `<span class="adm-dim">No phone yet</span>`}</div>
+        <div class="rv-move"><span>Role</span>${["Product", "DCB & VAS Business"].map((x) => `<button class="${r.role === x ? "on" : ""} ${x === "Product" ? "" : "biz"}" data-act="rvrolemove" data-v="${esc(x)}" data-id="${r.id}">${r.role === x ? "✓ " : ""}${esc(x)}</button>`).join("")}</div>
         ${info}
         <div class="rv-ctrl">
 
@@ -567,6 +568,120 @@
     const list = reviewList();
     const nx = list[S.rIdx + 1];
     if (nx) getBytes(nx.id).catch(() => {});
+  }
+
+  // ---------- move CV to another role ----------
+  async function rvMoveRole(id, role) {
+    const c = S.data.cvs.find((x) => x.id === id);
+    if (!c) return;
+    const rv = c.review || {};
+    const cur = (rv.ov && rv.ov.role) || c.role || "Product";
+    if (cur === role) return;
+    const prev = c.review;
+    const ov = { ...(rv.ov || {}), role };
+    c.review = { ...rv, ov, status: rv.status || "new", ts: Date.now() };
+    render();
+    toast(`↪ ${c.name} moved to ${role}`);
+    try {
+      const res = await api("/api/admin/review", { method: "POST", body: { id, status: rv.status || "new", star: rv.star || 0, note: rv.note || "", ov } });
+      c.review = res.review;
+    } catch (e) { c.review = prev; toast(e.message, "bad"); render(); }
+  }
+
+  // ---------- import CVs ----------
+  let impEl = null;
+  const IMP = { role: "Product", items: [], busy: false, known: null };
+  const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  function openImport() {
+    if (!impEl) {
+      impEl = document.createElement("div");
+      impEl.className = "imp adm";
+      document.body.appendChild(impEl);
+      impEl.addEventListener("click", (e) => {
+        const a = e.target.closest("[data-imp]");
+        if (!a || a.disabled) return;
+        const k = a.dataset.imp;
+        if (k === "close" && !IMP.busy) { impEl.classList.remove("open"); if (IMP.items.length && IMP.items.every((i) => !["check", "ready", "up"].includes(i.st))) IMP.items = []; }
+        if (k === "role" && !IMP.busy) { IMP.role = a.dataset.v; drawImport(); }
+        if (k === "pick") impEl.querySelector("#impFile").click();
+        if (k === "clear" && !IMP.busy) { IMP.items = []; drawImport(); }
+      });
+      impEl.addEventListener("change", (e) => { if (e.target.id === "impFile") { addFiles(e.target.files); e.target.value = ""; } });
+      impEl.addEventListener("dragover", (e) => { e.preventDefault(); const d = impEl.querySelector(".imp-drop"); if (d) d.classList.add("on"); });
+      impEl.addEventListener("dragleave", (e) => { if (!e.relatedTarget || !impEl.contains(e.relatedTarget)) { const d = impEl.querySelector(".imp-drop"); if (d) d.classList.remove("on"); } });
+      impEl.addEventListener("drop", (e) => { e.preventDefault(); const d = impEl.querySelector(".imp-drop"); if (d) d.classList.remove("on"); addFiles(e.dataTransfer.files); });
+    }
+    drawImport();
+    requestAnimationFrame(() => impEl.classList.add("open"));
+    if (!IMP.known) {
+      api("/api/admin/import").then((r) => {
+        IMP.known = new Set(r.hashes);
+        IMP.items.forEach((i) => { if (i.st === "check") i.st = IMP.known.has(i.hash) ? "dup" : "ready"; });
+        drawImport();
+        uploadQueue();
+      }).catch(() => { IMP.known = new Set(); uploadQueue(); });
+    }
+  }
+  const ST = { check: ["⏳", "Checking…"], ready: ["•", "Waiting to upload"], up: ["⬆", "Uploading…"], added: ["✓", "Added"], dup: ["⧉", "Already in your CVs — skipped"], same: ["⧉", "Same file twice — skipped"], bad: ["✕", ""] };
+  function drawImport() {
+    if (!impEl) return;
+    const it = IMP.items;
+    const n = (k) => it.filter((i) => i.st === k).length;
+    const pending = it.some((i) => ["check", "ready", "up"].includes(i.st));
+    const dups = n("dup") + n("same");
+    impEl.innerHTML = `<div class="imp-bg" data-imp="close"></div><div class="imp-box">
+      <header><div><h3>Import CVs</h3><p>Add PDF CVs you received elsewhere. Duplicate files are skipped automatically.</p></div><button class="adm-icon" data-imp="close" aria-label="Close" ${IMP.busy ? "disabled" : ""}>✕</button></header>
+      <div class="imp-role"><span>Add them to</span>${["Product", "DCB & VAS Business"].map((r) => `<button class="${IMP.role === r ? "on" : ""}" data-imp="role" data-v="${esc(r)}" ${IMP.busy ? "disabled" : ""}>${esc(r)}</button>`).join("")}</div>
+      <div class="imp-drop" data-imp="pick"><input id="impFile" type="file" accept="application/pdf,.pdf" multiple hidden><span class="imp-ic">⬆</span><b>Drop PDF files here or click to choose</b><small>Select many files at once · PDF only · up to 4 MB each</small></div>
+      ${it.length ? `<div class="imp-sum"><span>${it.length} file${it.length > 1 ? "s" : ""}</span>${n("added") ? `<span class="ok">✓ ${n("added")} added</span>` : ""}${dups ? `<span class="dup">⧉ ${dups} duplicate${dups > 1 ? "s" : ""} skipped</span>` : ""}${n("bad") ? `<span class="bad">✕ ${n("bad")} failed</span>` : ""}</div>
+      <div class="imp-list">${it.map((i) => `<div class="imp-row st-${i.st}"><span class="ic">${ST[i.st][0]}</span><span class="nm">${esc(i.file.name)}</span><span class="st">${esc(i.st === "bad" ? i.err : ST[i.st][1])}</span></div>`).join("")}</div>` : ""}
+      <footer>${it.length && !IMP.busy ? `<button class="adm-btn ghost sm" data-imp="clear">Clear list</button>` : "<span></span>"}<button class="adm-btn pri sm" data-imp="close" ${IMP.busy ? "disabled" : ""}>${IMP.busy || pending ? "Uploading…" : it.length ? "Done" : "Close"}</button></footer>
+    </div>`;
+  }
+  async function addFiles(fileList) {
+    const seen = new Set(IMP.items.map((i) => i.hash).filter(Boolean));
+    for (const f of [...fileList]) {
+      const item = { file: f, st: "check", hash: "", err: "" };
+      IMP.items.push(item);
+      if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") { item.st = "bad"; item.err = "Not a PDF"; continue; }
+      if (f.size > 4 * 1024 * 1024) { item.st = "bad"; item.err = "Bigger than 4 MB"; continue; }
+      try { item.hash = hex(await crypto.subtle.digest("SHA-256", await f.arrayBuffer())); } catch { item.hash = ""; }
+      if (item.hash && seen.has(item.hash)) { item.st = "same"; continue; }
+      if (item.hash) seen.add(item.hash);
+      if (IMP.known) item.st = IMP.known.has(item.hash) ? "dup" : "ready";
+    }
+    drawImport();
+    uploadQueue();
+  }
+  async function uploadQueue() {
+    if (IMP.busy || !IMP.known) return;
+    IMP.busy = true;
+    let added = 0;
+    for (;;) {
+      const item = IMP.items.find((i) => i.st === "ready");
+      if (!item) break;
+      item.st = "up";
+      drawImport();
+      try {
+        const fd = new FormData();
+        fd.set("cv", item.file);
+        fd.set("role", IMP.role);
+        const r = await fetch("/api/admin/import", { method: "POST", body: fd, credentials: "same-origin" });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || `Upload failed (${r.status})`);
+        if (j.status === "duplicate") item.st = "dup";
+        else {
+          item.st = "added";
+          added++;
+          if (item.hash) IMP.known.add(item.hash);
+          if (S.data && j.item) S.data.cvs.push(j.item);
+        }
+      } catch (e) { item.st = "bad"; item.err = e.message; }
+      drawImport();
+    }
+    IMP.busy = false;
+    drawImport();
+    if (added) { toast(`✓ ${added} CV${added > 1 ? "s" : ""} imported — AI is reading them now`); render(); setTimeout(() => loadData(), 30000); }
   }
 
   function setFull(on) {
@@ -855,6 +970,8 @@
       case "rvgo": S.rMode = "slides"; rvGo(Number(v), "in-r"); break;
       case "zoom": { const d = Number(v); S.zoom = d === 0 ? 1 : Math.max(0.5, Math.min(3, Math.round((S.zoom + d * 0.15) * 100) / 100)); const pctEl = $("#rvZoomPct"); if (pctEl) pctEl.textContent = Math.round(S.zoom * 100) + "%"; mountPdf(); break; }
       case "full": setFull(!S.full); break;
+      case "import": openImport(); break;
+      case "rvrolemove": rvMoveRole(el.dataset.id, v); break;
       case "rvprev": rvGo(S.rIdx - 1, "in-l"); break;
       case "rvnext": rvGo(S.rIdx + 1, "in-r"); break;
       case "rvset": rvSet(el.dataset.id, v); break;

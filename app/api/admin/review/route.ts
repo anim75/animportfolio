@@ -5,7 +5,7 @@ import { putJson } from "@/lib/store";
 export const dynamic = "force-dynamic";
 
 const STATUS = ["new", "shortlist", "maybe", "interview", "rejected", "hired"];
-const OV_KEYS = ["targetPosition", "experienceYears", "digitalProduct", "bachelor", "bsc", "location", "gender", "age", "ux", "technical", "business", "productFit"];
+const OV_KEYS = ["role", "targetPosition", "experienceYears", "digitalProduct", "bachelor", "bsc", "location", "gender", "age", "ux", "technical", "business", "productFit"];
 
 export async function POST(req: Request) {
   const s = readSession(req);
@@ -15,6 +15,7 @@ export async function POST(req: Request) {
   if (!/^\d+-[a-z0-9]+$/.test(id)) return Response.json({ error: "Bad id" }, { status: 400 });
   const ov: Record<string, unknown> = {};
   if (b.ov && typeof b.ov === "object") for (const k of OV_KEYS) if (k in b.ov) ov[k] = b.ov[k];
+  if ("role" in ov && !["Product", "DCB & VAS Business"].includes(ov.role as string)) delete ov.role;
   const review = {
     status: STATUS.includes(b.status) ? b.status : "new",
     star: Math.max(0, Math.min(5, Number(b.star) || 0)),
