@@ -2,7 +2,7 @@ import { put } from "@vercel/blob";
 import { after } from "next/server";
 import { readSession, unauthorized } from "@/lib/auth";
 import { analysePdf, gatewayToken } from "@/lib/analyze";
-import { knownHashes, markHash, sha256 } from "@/lib/cvhash";
+import { deleteCvs, duplicateGroups, knownHashes, markHash, sha256 } from "@/lib/cvhash";
 import { putJson } from "@/lib/store";
 
 // Admin CV import: one PDF per request. Skips exact duplicates (same file content).
@@ -23,6 +23,7 @@ function nameFromFile(f: string) {
 
 export async function GET(req: Request) {
   if (!readSession(req)) return unauthorized();
+  if (new URL(req.url).searchParams.get("dups")) return Response.json({ groups: await duplicateGroups() }, { headers: { "cache-control": "no-store" } });
   const map = await knownHashes();
   return Response.json({ hashes: [...map.keys()] }, { headers: { "cache-control": "no-store" } });
 }
@@ -30,6 +31,16 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const s = readSession(req);
   if (!s) return unauthorized();
+  // { action: "dedupe" }: remove duplicate copies of stored CVs, keeping one of each
+  if ((req.headers.get("content-type") || "").includes("application/json")) {
+    const b = await req.json().catch(() => null);
+    if (b?.action !== "dedupe") return Response.json({ error: "Unknown action" }, { status: 400 });
+    const groups = await duplicateGroups();
+    const remove = groups.flatMap((g) => g.remove);
+    await deleteCvs(remove);
+    await Promise.all(groups.map((g) => markHash(g.hash, g.keep)));
+    return Response.json({ removed: remove, groups: groups.length });
+  }
   const form = await req.formData().catch(() => null);
   const file = form?.get("cv");
   const role = String(form?.get("role") || "Product");

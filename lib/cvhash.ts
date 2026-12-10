@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { listAll, mapLimit, putJson, readBuffer } from "./store";
+import { B, listAll, mapLimit, newestPerId, putJson, readBuffer, readJson } from "./store";
 
 // Duplicate detection: every stored CV gets a marker cvhash/<sha256>.json -> { id }.
 
@@ -32,4 +32,45 @@ export async function knownHashes(): Promise<Map<string, string>> {
     await putJson(`cvhashed/${id}.json`, { h });
   });
   return map;
+}
+
+export type DupGroup = { hash: string; keep: string; remove: string[] };
+
+/** Groups of stored CVs with byte-identical PDFs. Keeps the CV that already has a decision, else the oldest. */
+export async function duplicateGroups(): Promise<DupGroup[]> {
+  await knownHashes(); // make sure every CV has a cvhashed marker
+  const marks = await listAll("cvhashed/");
+  const metas = new Set((await listAll("cvmeta/")).map((b) => (b.pathname.match(/^cvmeta\/(.+)\.json$/) || [])[1]));
+  const byHash = new Map<string, string[]>();
+  await mapLimit(marks, 12, async (b) => {
+    const id = (b.pathname.match(/^cvhashed\/(.+)\.json$/) || [])[1];
+    if (!id || !metas.has(id)) return;
+    const j = await readJson<{ h?: string }>(b.pathname, b);
+    if (!j?.h) return;
+    byHash.set(j.h, [...(byHash.get(j.h) || []), id]);
+  });
+  const multi = [...byHash.entries()].filter(([, ids]) => ids.length > 1);
+  if (!multi.length) return [];
+  const reviews = newestPerId(await listAll("cvreview/"), "cvreview/");
+  const decided = new Set<string>();
+  const ids = multi.flatMap(([, v]) => v).filter((id) => reviews.has(id));
+  await mapLimit(ids, 8, async (id) => {
+    const r = await readJson<{ status?: string }>(reviews.get(id)!.pathname, reviews.get(id));
+    if (r?.status && r.status !== "new") decided.add(id);
+  });
+  const tsOf = (id: string) => Number(id.split("-")[0]) || 0;
+  return multi.map(([hash, list]) => {
+    const sorted = [...list].sort((a, b) => Number(decided.has(b)) - Number(decided.has(a)) || tsOf(a) - tsOf(b));
+    return { hash, keep: sorted[0], remove: sorted.slice(1) };
+  });
+}
+
+/** Deletes every stored file of the given CV ids (PDF, details, AI results, decisions, markers). */
+export async function deleteCvs(ids: string[]) {
+  const paths: string[] = [];
+  for (const id of ids) {
+    paths.push(`cvs/${id}.pdf`, `cvmeta/${id}.json`, `cvhashed/${id}.json`);
+    for (const p of ["cvai/", "cvreview/"]) for (const b of await listAll(`${p}${id}/`)) paths.push(b.url || b.pathname);
+  }
+  for (let i = 0; i < paths.length; i += 100) await B.del(paths.slice(i, i + 100));
 }

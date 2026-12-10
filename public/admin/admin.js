@@ -590,7 +590,8 @@
 
   // ---------- import CVs ----------
   let impEl = null;
-  const IMP = { role: "Product", items: [], busy: false, known: null };
+  const IMP = { role: "Product", items: [], busy: false, known: null, dropped: 0, groups: null, confirm: false, cleaning: false };
+  const dropDup = (item) => { const i = IMP.items.indexOf(item); if (i >= 0) IMP.items.splice(i, 1); IMP.dropped++; };
   const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
   function openImport() {
     if (!impEl) {
@@ -601,10 +602,12 @@
         const a = e.target.closest("[data-imp]");
         if (!a || a.disabled) return;
         const k = a.dataset.imp;
-        if (k === "close" && !IMP.busy) { impEl.classList.remove("open"); if (IMP.items.length && IMP.items.every((i) => !["check", "ready", "up"].includes(i.st))) IMP.items = []; }
+        if (k === "close" && !IMP.busy) { impEl.classList.remove("open"); if (IMP.items.length && IMP.items.every((i) => !["check", "ready", "up"].includes(i.st))) { IMP.items = []; IMP.dropped = 0; } IMP.confirm = false; }
         if (k === "role" && !IMP.busy) { IMP.role = a.dataset.v; drawImport(); }
         if (k === "pick") impEl.querySelector("#impFile").click();
-        if (k === "clear" && !IMP.busy) { IMP.items = []; drawImport(); }
+        if (k === "clear" && !IMP.busy) { IMP.items = []; IMP.dropped = 0; drawImport(); }
+        if (k === "dedupe" && !IMP.cleaning) { if (!IMP.confirm) { IMP.confirm = true; drawImport(); } else cleanDups(); }
+        if (k === "dedupe-no") { IMP.confirm = false; drawImport(); }
       });
       impEl.addEventListener("change", (e) => { if (e.target.id === "impFile") { addFiles(e.target.files); e.target.value = ""; } });
       impEl.addEventListener("dragover", (e) => { e.preventDefault(); const d = impEl.querySelector(".imp-drop"); if (d) d.classList.add("on"); });
@@ -616,11 +619,12 @@
     if (!IMP.known) {
       api("/api/admin/import").then((r) => {
         IMP.known = new Set(r.hashes);
-        IMP.items.forEach((i) => { if (i.st === "check") i.st = IMP.known.has(i.hash) ? "dup" : "ready"; });
+        IMP.items.slice().forEach((i) => { if (i.st === "check") { if (IMP.known.has(i.hash)) dropDup(i); else i.st = "ready"; } });
         drawImport();
         uploadQueue();
+        loadDups();
       }).catch(() => { IMP.known = new Set(); uploadQueue(); });
-    }
+    } else loadDups();
   }
   const ST = { check: ["⏳", "Checking…"], ready: ["•", "Waiting to upload"], up: ["⬆", "Uploading…"], added: ["✓", "Added"], dup: ["⧉", "Already in your CVs — skipped"], same: ["⧉", "Same file twice — skipped"], bad: ["✕", ""] };
   function drawImport() {
@@ -628,14 +632,20 @@
     const it = IMP.items;
     const n = (k) => it.filter((i) => i.st === k).length;
     const pending = it.some((i) => ["check", "ready", "up"].includes(i.st));
-    const dups = n("dup") + n("same");
+    const dups = IMP.dropped;
+    const g = IMP.groups || [];
+    const extra = g.reduce((t, x) => t + x.remove.length, 0);
+    const nameOf = (id) => { const c = S.data && S.data.cvs.find((x) => x.id === id); return c ? rec(c).name : "Unnamed CV"; };
+    const dupBox = extra ? `<div class="imp-dups"><div class="imp-dups-h"><b>⧉ ${extra} duplicate CV${extra > 1 ? "s" : ""} already in your list</b><small>Same PDF uploaded more than once. One copy of each is kept — the one you already sorted, otherwise the first one received.</small></div>
+      <div class="imp-dups-l">${g.slice(0, 6).map((x) => `<span>${esc(nameOf(x.keep))} <i>×${x.remove.length + 1}</i></span>`).join("")}${g.length > 6 ? `<span>+${g.length - 6} more</span>` : ""}</div>
+      <div class="imp-dups-a">${IMP.cleaning ? `<span class="adm-spin"></span> Removing…` : IMP.confirm ? `<button class="adm-btn sm imp-del" data-imp="dedupe">Yes, remove ${extra} — can't be undone</button><button class="adm-btn ghost sm" data-imp="dedupe-no">Cancel</button>` : `<button class="adm-btn sm imp-del" data-imp="dedupe">Remove duplicates, keep one</button>`}</div></div>` : "";
     impEl.innerHTML = `<div class="imp-bg" data-imp="close"></div><div class="imp-box">
       <header><div><h3>Import CVs</h3><p>Add PDF CVs you received elsewhere. Duplicate files are skipped automatically.</p></div><button class="adm-icon" data-imp="close" aria-label="Close" ${IMP.busy ? "disabled" : ""}>✕</button></header>
       <div class="imp-role"><span>Add them to</span>${["Product", "DCB & VAS Business"].map((r) => `<button class="${IMP.role === r ? "on" : ""}" data-imp="role" data-v="${esc(r)}" ${IMP.busy ? "disabled" : ""}>${esc(r)}</button>`).join("")}</div>
       <div class="imp-drop" data-imp="pick"><input id="impFile" type="file" accept="application/pdf,.pdf" multiple hidden><span class="imp-ic">⬆</span><b>Drop PDF files here or click to choose</b><small>Select many files at once · PDF only · up to 4 MB each</small></div>
-      ${it.length ? `<div class="imp-sum"><span>${it.length} file${it.length > 1 ? "s" : ""}</span>${n("added") ? `<span class="ok">✓ ${n("added")} added</span>` : ""}${dups ? `<span class="dup">⧉ ${dups} duplicate${dups > 1 ? "s" : ""} skipped</span>` : ""}${n("bad") ? `<span class="bad">✕ ${n("bad")} failed</span>` : ""}</div>
+      ${dupBox}${it.length || dups ? `<div class="imp-sum"><span>${it.length + dups} file${it.length + dups > 1 ? "s" : ""}</span>${n("added") ? `<span class="ok">✓ ${n("added")} added</span>` : ""}${dups ? `<span class="dup">⧉ ${dups} duplicate${dups > 1 ? "s" : ""} removed — one copy kept</span>` : ""}${n("bad") ? `<span class="bad">✕ ${n("bad")} failed</span>` : ""}</div>
       <div class="imp-list">${it.map((i) => `<div class="imp-row st-${i.st}"><span class="ic">${ST[i.st][0]}</span><span class="nm">${esc(i.file.name)}</span><span class="st">${esc(i.st === "bad" ? i.err : ST[i.st][1])}</span></div>`).join("")}</div>` : ""}
-      <footer>${it.length && !IMP.busy ? `<button class="adm-btn ghost sm" data-imp="clear">Clear list</button>` : "<span></span>"}<button class="adm-btn pri sm" data-imp="close" ${IMP.busy ? "disabled" : ""}>${IMP.busy || pending ? "Uploading…" : it.length ? "Done" : "Close"}</button></footer>
+      <footer>${(it.length || dups) && !IMP.busy ? `<button class="adm-btn ghost sm" data-imp="clear">Clear list</button>` : "<span></span>"}<button class="adm-btn pri sm" data-imp="close" ${IMP.busy ? "disabled" : ""}>${IMP.busy || pending ? "Uploading…" : it.length ? "Done" : "Close"}</button></footer>
     </div>`;
   }
   async function addFiles(fileList) {
@@ -646,12 +656,28 @@
       if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") { item.st = "bad"; item.err = "Not a PDF"; continue; }
       if (f.size > 4 * 1024 * 1024) { item.st = "bad"; item.err = "Bigger than 4 MB"; continue; }
       try { item.hash = hex(await crypto.subtle.digest("SHA-256", await f.arrayBuffer())); } catch { item.hash = ""; }
-      if (item.hash && seen.has(item.hash)) { item.st = "same"; continue; }
+      if (item.hash && seen.has(item.hash)) { dropDup(item); continue; }
       if (item.hash) seen.add(item.hash);
-      if (IMP.known) item.st = IMP.known.has(item.hash) ? "dup" : "ready";
+      if (IMP.known) { if (IMP.known.has(item.hash)) dropDup(item); else item.st = "ready"; }
     }
     drawImport();
     uploadQueue();
+  }
+  async function loadDups() {
+    try { IMP.groups = (await api("/api/admin/import?dups=1")).groups || []; } catch { IMP.groups = []; }
+    drawImport();
+  }
+  async function cleanDups() {
+    IMP.cleaning = true; drawImport();
+    try {
+      const r = await api("/api/admin/import", { method: "POST", body: { action: "dedupe" } });
+      const gone = new Set(r.removed || []);
+      if (S.data) S.data.cvs = S.data.cvs.filter((c) => !gone.has(c.id));
+      IMP.groups = [];
+      toast(`✓ Removed ${gone.size} duplicate CV${gone.size === 1 ? "" : "s"} — one copy of each kept`);
+      render();
+    } catch (e) { toast(e.message, "bad"); }
+    IMP.cleaning = false; IMP.confirm = false; drawImport();
   }
   async function uploadQueue() {
     if (IMP.busy || !IMP.known) return;
@@ -669,7 +695,7 @@
         const r = await fetch("/api/admin/import", { method: "POST", body: fd, credentials: "same-origin" });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || `Upload failed (${r.status})`);
-        if (j.status === "duplicate") item.st = "dup";
+        if (j.status === "duplicate") dropDup(item);
         else {
           item.st = "added";
           added++;
