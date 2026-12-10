@@ -171,7 +171,7 @@ html[data-theme=light] .aur{opacity:.28}
 .ly.l2 .im{filter:saturate(.9) brightness(.88)}
 .ly.l1 .ring{position:absolute;inset:-3px;border-radius:33px;background:conic-gradient(from var(--a,0deg),var(--g1),var(--g2),var(--g3),var(--g5),var(--g4),var(--g1));animation:spin 4s linear infinite}
 .ly.l1 .ring.b{inset:-14px;filter:blur(30px);opacity:.6}
-.ly.l1 .im img{object-position:46% 36%}
+.ly.l1 .im img{object-position:50% 40%}
 .ly.l1 .im::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 65%,rgba(6,6,11,.5)),repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 4px)}
 .ly.l1 .shine3{position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(420px circle at var(--sx,30%) var(--sy,20%),rgba(255,255,255,.28),transparent 45%);mix-blend-mode:overlay;z-index:2}
 .fz{position:absolute;transform-style:preserve-3d;pointer-events:none;will-change:transform}
