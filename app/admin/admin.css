@@ -749,3 +749,16 @@ html[data-theme=light] .adm{--ok:#16a34a;--wt:#b88a00;--no:#dc2626}
 .rv-zoom button.fit{width:auto;padding:0 12px!important;border-radius:999px!important;font-size:12.5px!important;font-family:var(--mono)}
 .rv-zoom span{min-width:46px;text-align:center;font-family:var(--mono);font-size:12.5px}
 @media (max-width:900px){.rv-zoom{right:10px;bottom:auto;top:10px;padding:3px}.rv-zoom button{width:30px;height:30px;font-size:18px!important}.rv-zoom span{min-width:40px;font-size:11.5px}}
+
+/* ===== CV full screen ===== */
+.rv-zoom button.fs{width:34px}
+.rv-docwrap.full{position:fixed;inset:0;z-index:80;background:#1d1b26;padding:0;animation:admfade .25s}
+.rv-docwrap.full .rv-doc{position:absolute;inset:0;height:auto!important;border-radius:0;border:0;background:#2b2934}
+.rv-docwrap.full .rv-zoom{right:18px;bottom:18px;top:auto}
+.rv-fsnav{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:8px;padding:5px;border-radius:999px;background:rgba(20,16,40,.82);border:1px solid rgba(167,139,250,.4);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.4);max-width:calc(100vw - 24px)}
+.rv-fsnav span{font-size:13px;font-weight:600;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rv-fsnav button{width:34px;height:34px;border-radius:50%!important;display:grid!important;place-items:center;font-size:22px!important;color:#fff!important;text-align:center!important}
+.rv-fsnav button:hover:not(:disabled){background:rgba(167,139,250,.25)!important}
+.rv-fsnav button:disabled{opacity:.35}
+body:has(.rv-docwrap.full) .rv-bar{z-index:90!important}
+@media (max-width:900px){.rv-docwrap.full .rv-zoom{top:62px;bottom:auto;right:10px}}

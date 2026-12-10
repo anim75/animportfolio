@@ -51,7 +51,7 @@
 
   // ---------- state ----------
   const S = {
-    user: null, loading: true, data: null, view: "review", authTab: "login", rRole: "all", rBucket: "new", rIdx: 0, rMode: "slides", zoom: window.innerWidth > 900 ? 1.15 : 1, anim: true, slideDir: "",
+    user: null, loading: true, data: null, view: "review", authTab: "login", rRole: "all", rBucket: "new", rIdx: 0, rMode: "slides", zoom: window.innerWidth > 900 ? 1.75 : 1, full: false, anim: true, slideDir: "",
     f: { q: "", role: [], pos: [], exp: [], dp: "", edu: [], loc: [], gender: [], age: [], status: [], minUx: 0, minTech: 0, minBiz: 0 },
     sort: "new", layout: "table", open: null, analysing: null, ideaQ: "", showFilters: false,
   };
@@ -488,8 +488,9 @@
     <div class="rv-wrap">
       <div class="rv-stage">
         <div class="rv-nav"><button class="rv-arrow" data-act="rvprev" ${S.rIdx ? "" : "disabled"} aria-label="Previous CV">‹</button><span class="rv-count"><b>${S.rIdx + 1}</b> / ${list.length}</span><button class="rv-arrow" data-act="rvnext" ${S.rIdx < list.length - 1 ? "" : "disabled"} aria-label="Next CV">›</button></div>
-        <div class="rv-docwrap"><div class="rv-doc ${S.slideDir}" id="rvDoc" data-id="${r.id}"><div class="rv-loading"><span class="adm-spin"></span> Opening CV…</div></div>
-          <div class="rv-zoom"><button data-act="zoom" data-v="-1" aria-label="Zoom out" title="Zoom out (−)">−</button><span id="rvZoomPct">${Math.round(S.zoom * 100)}%</span><button data-act="zoom" data-v="1" aria-label="Zoom in" title="Zoom in (+)">+</button><button class="fit" data-act="zoom" data-v="0" title="Fit page">Fit</button></div></div>
+        <div class="rv-docwrap ${S.full ? "full" : ""}"><div class="rv-doc ${S.slideDir}" id="rvDoc" data-id="${r.id}"><div class="rv-loading"><span class="adm-spin"></span> Opening CV…</div></div>
+          <div class="rv-zoom"><button data-act="zoom" data-v="-1" aria-label="Zoom out" title="Zoom out (−)">−</button><span id="rvZoomPct">${Math.round(S.zoom * 100)}%</span><button data-act="zoom" data-v="1" aria-label="Zoom in" title="Zoom in (+)">+</button><button class="fit" data-act="zoom" data-v="0" title="Fit page">Fit</button><button class="fs" data-act="full" title="${S.full ? "Exit full screen" : "Full screen"}" aria-label="${S.full ? "Exit full screen" : "Full screen"}">${S.full ? '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>' : '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>'}</button></div>
+          ${S.full ? `<div class="rv-fsnav"><button data-act="rvprev" ${S.rIdx ? "" : "disabled"} aria-label="Previous CV">‹</button><span>${esc(r.name)} · ${S.rIdx + 1}/${list.length}</span><button data-act="rvnext" ${S.rIdx < list.length - 1 ? "" : "disabled"} aria-label="Next CV">›</button></div>` : ""}</div>
       </div>
       <aside class="rv-side">
         <div class="rv-who"><span class="adm-mav lg" style="--h:${hue(r.name)}">${esc(initials(r.name))}</span><div class="nm"><b>${esc(r.name)}</b><small>${fmtDT(r.ts)}</small></div>${r.analysed ? ring(r.fit, 48) : ""}</div>
@@ -518,11 +519,12 @@
     if (!box) return;
     const id = box.dataset.id;
     const web = window.innerWidth > 900;
-    if (web) { const top = box.getBoundingClientRect().top + window.scrollY; box.style.height = Math.max(460, Math.round(window.innerHeight - top - 18)) + "px"; } else box.style.height = "";
+    if (S.full) box.style.height = "";
+    else if (web) { const top = box.getBoundingClientRect().top + window.scrollY; box.style.height = Math.max(460, Math.round(window.innerHeight - top - 18)) + "px"; } else box.style.height = "";
     const w = Math.round(box.clientWidth);
     const h = Math.round(box.clientHeight);
     const z = S.zoom;
-    const key = `${id}@${w}x${web ? h : 0}z${z}`;
+    const key = `${id}@${w}x${web || S.full ? h : 0}z${z}`;
     const prevRatio = box.scrollHeight > box.clientHeight ? box.scrollTop / (box.scrollHeight - box.clientHeight) : 0;
     const restore = () => { const live = $("#rvDoc"); if (live && live.scrollHeight > live.clientHeight) live.scrollTop = prevRatio * (live.scrollHeight - live.clientHeight); };
     const cached = pdfNodes.get(key);
@@ -536,7 +538,7 @@
       for (let n = 1; n <= Math.min(doc.numPages, 8); n++) {
         const page = await doc.getPage(n);
         const base = page.getViewport({ scale: 1 });
-        const cssW = (web ? Math.min(w - 36, ((h - 36) * base.width) / base.height) : w - 2) * z;
+        const cssW = (web || S.full ? Math.min(w - 36, ((h - 36) * base.width) / base.height) : w - 2) * z;
         const vp = page.getViewport({ scale: (cssW / base.width) * dpr });
         const c = document.createElement("canvas");
         c.width = vp.width; c.height = vp.height;
@@ -559,6 +561,16 @@
     if (nx) getBytes(nx.id).catch(() => {});
   }
 
+  function setFull(on) {
+    S.full = on;
+    document.body.classList.toggle("adm-lock", on || !!S.open);
+    try {
+      if (on && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+      if (!on && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    } catch {}
+    render();
+  }
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && S.full) setFull(false); else if (S.full) setTimeout(mountPdf, 120); });
   function rvGo(i, dir) {
     const list = reviewList();
     if (i < 0 || i >= list.length) return;
@@ -645,7 +657,7 @@
     const selStart = document.activeElement && document.activeElement.selectionStart;
     root.innerHTML = shell(v);
     if (S.view === "review" && S.rMode === "slides") mountPdf();
-    document.body.classList.toggle("adm-lock", !!S.open);
+    document.body.classList.toggle("adm-lock", !!S.open || S.full);
     if (fq === "fq" || fq === "iq") { const el = $("#" + fq); if (el) { el.focus(); try { el.setSelectionRange(selStart, selStart); } catch {} } }
     window.scrollTo(0, y);
   }
@@ -834,6 +846,7 @@
       case "rvmode": S.rMode = v; S.anim = true; render(); break;
       case "rvgo": S.rMode = "slides"; rvGo(Number(v), "in-r"); break;
       case "zoom": { const d = Number(v); S.zoom = d === 0 ? 1 : Math.max(0.5, Math.min(3, Math.round((S.zoom + d * 0.15) * 100) / 100)); const pctEl = $("#rvZoomPct"); if (pctEl) pctEl.textContent = Math.round(S.zoom * 100) + "%"; mountPdf(); break; }
+      case "full": setFull(!S.full); break;
       case "rvprev": rvGo(S.rIdx - 1, "in-l"); break;
       case "rvnext": rvGo(S.rIdx + 1, "in-r"); break;
       case "rvset": rvSet(el.dataset.id, v); break;
@@ -916,7 +929,7 @@
 
   root.addEventListener("keydown", (e) => { const row = e.target.closest && e.target.closest('.rv-row'); if (row && e.key === 'Enter') row.click(); });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { if (S.open) { S.open = null; render(); } root.classList.remove("menu-open"); return; }
+    if (e.key === "Escape") { if (S.full) { setFull(false); return; } if (S.open) { S.open = null; render(); } root.classList.remove("menu-open"); return; }
     if (S.view !== "review" || S.rMode !== "slides" || S.open || !S.user || /input|textarea|select/i.test((e.target.tagName || ""))) return;
     const list = reviewList(); const r = list[S.rIdx];
     if (e.key === "+" || e.key === "=") { S.zoom = Math.min(3, Math.round((S.zoom + 0.15) * 100) / 100); render(); return; }
