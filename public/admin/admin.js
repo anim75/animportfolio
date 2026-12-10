@@ -51,7 +51,7 @@
 
   // ---------- state ----------
   const S = {
-    user: null, loading: true, data: null, view: "review", authTab: "login", rRole: "all", rBucket: "new", rIdx: 0, rMode: "slides", anim: true, slideDir: "",
+    user: null, loading: true, data: null, view: "review", authTab: "login", rRole: "all", rBucket: "new", rIdx: 0, rMode: "slides", zoom: window.innerWidth > 900 ? 1.15 : 1, anim: true, slideDir: "",
     f: { q: "", role: [], pos: [], exp: [], dp: "", edu: [], loc: [], gender: [], age: [], status: [], minUx: 0, minTech: 0, minBiz: 0 },
     sort: "new", layout: "table", open: null, analysing: null, ideaQ: "", showFilters: false,
   };
@@ -488,7 +488,8 @@
     <div class="rv-wrap">
       <div class="rv-stage">
         <div class="rv-nav"><button class="rv-arrow" data-act="rvprev" ${S.rIdx ? "" : "disabled"} aria-label="Previous CV">‹</button><span class="rv-count"><b>${S.rIdx + 1}</b> / ${list.length}</span><button class="rv-arrow" data-act="rvnext" ${S.rIdx < list.length - 1 ? "" : "disabled"} aria-label="Next CV">›</button></div>
-        <div class="rv-doc ${S.slideDir}" id="rvDoc" data-id="${r.id}"><div class="rv-loading"><span class="adm-spin"></span> Opening CV…</div></div>
+        <div class="rv-docwrap"><div class="rv-doc ${S.slideDir}" id="rvDoc" data-id="${r.id}"><div class="rv-loading"><span class="adm-spin"></span> Opening CV…</div></div>
+          <div class="rv-zoom"><button data-act="zoom" data-v="-1" aria-label="Zoom out" title="Zoom out (−)">−</button><span id="rvZoomPct">${Math.round(S.zoom * 100)}%</span><button data-act="zoom" data-v="1" aria-label="Zoom in" title="Zoom in (+)">+</button><button class="fit" data-act="zoom" data-v="0" title="Fit page">Fit</button></div></div>
       </div>
       <aside class="rv-side">
         <div class="rv-who"><span class="adm-mav lg" style="--h:${hue(r.name)}">${esc(initials(r.name))}</span><div class="nm"><b>${esc(r.name)}</b><small>${fmtDT(r.ts)}</small></div>${r.analysed ? ring(r.fit, 48) : ""}</div>
@@ -500,7 +501,7 @@
           <div class="rv-sopts"><span class="rv-lbl">Role</span>${roles}<span class="rv-lbl">View</span>${tools}</div>
         </div>
 
-        <p class="rv-keys">Keyboard: ← → to move · S shortlist · W waiting · R reject</p>
+        <p class="rv-keys">Keyboard: ← → to move · S shortlist · W waiting · R reject · + − zoom</p>
       </aside>
     </div>
     <div class="rv-bar"><button class="rv-arrow" data-act="rvprev" ${S.rIdx ? "" : "disabled"} aria-label="Previous CV">‹</button>${act("shortlist", ICON["✓"], "Shortlist")}${act("waiting", ICON["⏳"], "Waiting")}${act("reject", ICON["✕"], "Reject")}<button class="rv-arrow" data-act="rvnext" ${S.rIdx < list.length - 1 ? "" : "disabled"} aria-label="Next CV">›</button></div>`;
@@ -520,9 +521,12 @@
     if (web) { const top = box.getBoundingClientRect().top + window.scrollY; box.style.height = Math.max(460, Math.round(window.innerHeight - top - 18)) + "px"; } else box.style.height = "";
     const w = Math.round(box.clientWidth);
     const h = Math.round(box.clientHeight);
-    const key = `${id}@${w}x${web ? h : 0}`;
+    const z = S.zoom;
+    const key = `${id}@${w}x${web ? h : 0}z${z}`;
+    const prevRatio = box.scrollHeight > box.clientHeight ? box.scrollTop / (box.scrollHeight - box.clientHeight) : 0;
+    const restore = () => { const live = $("#rvDoc"); if (live && live.scrollHeight > live.clientHeight) live.scrollTop = prevRatio * (live.scrollHeight - live.clientHeight); };
     const cached = pdfNodes.get(key);
-    if (cached) { box.innerHTML = ""; box.appendChild(cached); return; }
+    if (cached) { box.innerHTML = ""; box.appendChild(cached); restore(); return; }
     try {
       const [lib, buf] = await Promise.all([pdfjs(), getBytes(id)]);
       const doc = await lib.getDocument({ data: buf.slice(0) }).promise;
@@ -532,14 +536,15 @@
       for (let n = 1; n <= Math.min(doc.numPages, 8); n++) {
         const page = await doc.getPage(n);
         const base = page.getViewport({ scale: 1 });
-        const cssW = web ? Math.min(w - 36, ((h - 36) * base.width) / base.height) : w - 2;
+        const cssW = (web ? Math.min(w - 36, ((h - 36) * base.width) / base.height) : w - 2) * z;
         const vp = page.getViewport({ scale: (cssW / base.width) * dpr });
         const c = document.createElement("canvas");
         c.width = vp.width; c.height = vp.height;
         if (web) c.style.width = Math.round(cssW) + "px";
         await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
         node.appendChild(c);
-        if (n === 1) { const live = $("#rvDoc"); if (live && live.dataset.id === id) { live.innerHTML = ""; live.appendChild(node); } }
+        c.style.width = Math.round(cssW) + "px";
+        if (n === 1) { const live = $("#rvDoc"); if (live && live.dataset.id === id) { live.innerHTML = ""; live.appendChild(node); restore(); } }
       }
       if (doc.numPages > 8) { const more = document.createElement("a"); more.className = "rv-more"; more.href = `/api/admin/cv?id=${id}`; more.target = "_blank"; more.textContent = `+ ${doc.numPages - 8} more pages — open full PDF`; node.appendChild(more); }
       pdfNodes.set(key, node);
@@ -828,6 +833,7 @@
       case "rvrole": S.rRole = v; S.rIdx = 0; S.anim = true; render(); break;
       case "rvmode": S.rMode = v; S.anim = true; render(); break;
       case "rvgo": S.rMode = "slides"; rvGo(Number(v), "in-r"); break;
+      case "zoom": { const d = Number(v); S.zoom = d === 0 ? 1 : Math.max(0.5, Math.min(3, Math.round((S.zoom + d * 0.15) * 100) / 100)); const pctEl = $("#rvZoomPct"); if (pctEl) pctEl.textContent = Math.round(S.zoom * 100) + "%"; mountPdf(); break; }
       case "rvprev": rvGo(S.rIdx - 1, "in-l"); break;
       case "rvnext": rvGo(S.rIdx + 1, "in-r"); break;
       case "rvset": rvSet(el.dataset.id, v); break;
@@ -913,6 +919,8 @@
     if (e.key === "Escape") { if (S.open) { S.open = null; render(); } root.classList.remove("menu-open"); return; }
     if (S.view !== "review" || S.rMode !== "slides" || S.open || !S.user || /input|textarea|select/i.test((e.target.tagName || ""))) return;
     const list = reviewList(); const r = list[S.rIdx];
+    if (e.key === "+" || e.key === "=") { S.zoom = Math.min(3, Math.round((S.zoom + 0.15) * 100) / 100); render(); return; }
+    if (e.key === "-" || e.key === "_") { S.zoom = Math.max(0.5, Math.round((S.zoom - 0.15) * 100) / 100); render(); return; }
     if (e.key === "ArrowRight") rvGo(S.rIdx + 1, "in-r");
     else if (e.key === "ArrowLeft") rvGo(S.rIdx - 1, "in-l");
     else if (r && /^[swr]$/i.test(e.key)) rvSet(r.id, { s: "shortlist", w: "waiting", r: "reject" }[e.key.toLowerCase()]);
