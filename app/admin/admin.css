@@ -775,3 +775,5 @@ body:has(.rv-docwrap.full) .rv-bar{z-index:90!important}
   .rv-side-arrow{display:none!important}
   .rv-countpill{top:10px;left:10px;right:auto;padding:5px 11px;font-size:12px}.rv-countpill b{font-size:13px}
 }
+.rv-side-arrow.l{left:var(--al,14px)}.rv-side-arrow.r{right:var(--ar,14px)}
+.rv-side-arrow{transition:left .3s,right .3s,transform .2s,background .2s,opacity .2s}

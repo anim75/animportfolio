@@ -498,7 +498,7 @@
         <div class="rv-meta"><span class="adm-role ${r.role === "Product" ? "" : "biz"}">${esc(r.role)}</span><a href="tel:${esc(r.phone)}">📞 ${esc(r.phone)}</a></div>
         ${info}
         <div class="rv-ctrl">
-          <div class="rv-snav"><button class="rv-arrow" data-act="rvprev" ${S.rIdx ? "" : "disabled"} aria-label="Previous CV">‹</button><span class="rv-count"><b>${S.rIdx + 1}</b> / ${list.length}</span><button class="rv-arrow" data-act="rvnext" ${S.rIdx < list.length - 1 ? "" : "disabled"} aria-label="Next CV">›</button></div>
+
           <div class="rv-acts">${actions}</div>
           <div class="rv-sopts"><span class="rv-lbl">Role</span>${roles}<span class="rv-lbl">View</span>${tools}</div>
         </div>
@@ -515,6 +515,14 @@
   const pdfBytes = new Map();
   const pdfNodes = new Map();
   const getBytes = (id) => { if (!pdfBytes.has(id)) { const p = fetch(`/api/admin/cv?id=${id}`, { credentials: "same-origin" }).then((r) => { if (!r.ok) throw new Error("PDF not found"); return r.arrayBuffer(); }); p.catch(() => pdfBytes.delete(id)); pdfBytes.set(id, p); if (pdfBytes.size > 8) pdfBytes.delete(pdfBytes.keys().next().value); } return pdfBytes.get(id); };
+  function placeArrows() {
+    const wrap = $(".rv-docwrap"), cv = $("#rvDoc canvas");
+    if (!wrap || !cv) return;
+    const wr = wrap.getBoundingClientRect(), cr = cv.getBoundingClientRect();
+    const gapL = cr.left - wr.left, gapR = wr.right - cr.right;
+    wrap.style.setProperty("--al", Math.max(10, gapL - 58) + "px");
+    wrap.style.setProperty("--ar", Math.max(10, gapR - 58) + "px");
+  }
   async function mountPdf() {
     const box = $("#rvDoc");
     if (!box) return;
@@ -529,7 +537,7 @@
     const prevRatio = box.scrollHeight > box.clientHeight ? box.scrollTop / (box.scrollHeight - box.clientHeight) : 0;
     const restore = () => { const live = $("#rvDoc"); if (live && live.scrollHeight > live.clientHeight) live.scrollTop = prevRatio * (live.scrollHeight - live.clientHeight); };
     const cached = pdfNodes.get(key);
-    if (cached) { box.innerHTML = ""; box.appendChild(cached); restore(); return; }
+    if (cached) { box.innerHTML = ""; box.appendChild(cached); restore(); placeArrows(); return; }
     try {
       const [lib, buf] = await Promise.all([pdfjs(), getBytes(id)]);
       const doc = await lib.getDocument({ data: buf.slice(0) }).promise;
@@ -547,7 +555,7 @@
         await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
         node.appendChild(c);
         c.style.width = Math.round(cssW) + "px";
-        if (n === 1) { const live = $("#rvDoc"); if (live && live.dataset.id === id) { live.innerHTML = ""; live.appendChild(node); restore(); } }
+        if (n === 1) { const live = $("#rvDoc"); if (live && live.dataset.id === id) { live.innerHTML = ""; live.appendChild(node); restore(); placeArrows(); } }
       }
       if (doc.numPages > 8) { const more = document.createElement("a"); more.className = "rv-more"; more.href = `/api/admin/cv?id=${id}`; more.target = "_blank"; more.textContent = `+ ${doc.numPages - 8} more pages — open full PDF`; node.appendChild(more); }
       pdfNodes.set(key, node);
