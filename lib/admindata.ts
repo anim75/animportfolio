@@ -1,22 +1,29 @@
-import { listAll, mapLimit, newestPerId, readJson } from "./store";
+import { listAll, mapLimit, newestPerId, readJson, readJsonStable } from "./store";
 import type { View } from "./traffic";
 
 export type CvMeta = { id: string; ts: number; name: string; phone: string; role?: string; file: string; size: number };
 export type CvItem = CvMeta & { ai: Record<string, unknown> | null; review: Record<string, unknown> | null };
 
 export async function loadCvs(): Promise<CvItem[]> {
+  return (await loadCvsChecked()).cvs;
+}
+
+/** CVs with AI + review. `failed` lists CV ids whose saved decision could not be read this time. */
+export async function loadCvsChecked(): Promise<{ cvs: CvItem[]; failed: string[] }> {
+  const failed: string[] = [];
   const [metaB, aiB, revB] = await Promise.all([listAll("cvmeta/"), listAll("cvai/"), listAll("cvreview/")]);
   const ai = newestPerId(aiB, "cvai/");
   const rev = newestPerId(revB, "cvreview/");
-  const out = await mapLimit(metaB, 16, async (b) => {
-    const m = await readJson<CvMeta>(b.pathname, b);
+  const out = await mapLimit(metaB, 10, async (b) => {
+    const m = await readJsonStable<CvMeta>(b.pathname, b);
     if (!m) return null;
     const a = ai.get(m.id);
     const r = rev.get(m.id);
-    const [aj, rj] = await Promise.all([a ? readJson<Record<string, unknown>>(a.pathname, a) : null, r ? readJson<Record<string, unknown>>(r.pathname, r) : null]);
-    return { ...m, ai: aj, review: rj };
+    const [aj, rj] = await Promise.all([a ? readJsonStable<Record<string, unknown>>(a.pathname, a) : null, r ? readJsonStable<Record<string, unknown>>(r.pathname, r) : null]);
+    if (r && rj === undefined) failed.push(m.id);
+    return { ...m, ai: aj ?? null, review: rj ?? null };
   });
-  return out.filter((x): x is CvItem => !!x);
+  return { cvs: out.filter((x): x is CvItem => !!x), failed };
 }
 
 export async function loadIdeas() {

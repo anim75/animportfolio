@@ -53,6 +53,35 @@ export async function readJson<T>(pathname: string, info?: BlobInfo): Promise<T 
   }
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const jsonCache = new Map<string, unknown>();
+
+/**
+ * Reads a JSON blob that never changes once written (versioned records, CV details).
+ * Retries a few times so a momentary read failure doesn't make a saved decision look lost,
+ * and keeps the result in memory so warm instances don't re-read hundreds of files.
+ * Returns undefined when the blob could not be read at all.
+ */
+export async function readJsonStable<T>(pathname: string, info?: BlobInfo): Promise<T | undefined> {
+  const key = `${pathname}|${info?.uploadedAt || ""}`;
+  if (jsonCache.has(key)) return jsonCache.get(key) as T;
+  for (let i = 0; i < 4; i++) {
+    try {
+      const r = await readBlob(pathname, info);
+      if (r) {
+        const j = (await r.json()) as T;
+        if (jsonCache.size > 5000) jsonCache.clear();
+        jsonCache.set(key, j);
+        return j;
+      }
+    } catch {
+      /* retry */
+    }
+    await sleep(250 * (i + 1));
+  }
+  return undefined;
+}
+
 export async function readBuffer(pathname: string): Promise<Buffer | null> {
   const r = await readBlob(pathname);
   if (!r) return null;
@@ -60,7 +89,7 @@ export async function readBuffer(pathname: string): Promise<Buffer | null> {
 }
 
 export async function putJson(pathname: string, data: unknown): Promise<void> {
-  await B.put(pathname, JSON.stringify(data), { access: "private", addRandomSuffix: false, contentType: "application/json" });
+  await B.put(pathname, JSON.stringify(data), { access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json" });
 }
 
 /** For versioned records stored as <prefix><id>/<ts>.json: returns the newest blob per id. */

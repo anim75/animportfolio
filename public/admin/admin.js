@@ -591,9 +591,8 @@
     render();
     toast(`↪ ${c.name} moved to ${role}`);
     try {
-      const res = await api("/api/admin/review", { method: "POST", body: { id, status: rv.status || "new", star: rv.star || 0, note: rv.note || "", ov } });
-      c.review = res.review;
-    } catch (e) { c.review = prev; toast(e.message, "bad"); render(); }
+      c.review = await saveReview(id, { status: rv.status || "new", star: rv.star || 0, note: rv.note || "", ov });
+    } catch (e) { toast(`Couldn't save to the server (${e.message}). Kept in this browser — it will retry on next load.`, "bad"); }
   }
 
   // ---------- import CVs ----------
@@ -736,6 +735,37 @@
     render();
     S.slideDir = "";
   }
+  // Safety net: every decision is kept in this browser until the server is seen to have it.
+  const JKEY = "ti_adm_pending";
+  const jRead = () => { try { return JSON.parse(localStorage.getItem(JKEY) || "{}") || {}; } catch { return {}; } };
+  const jWrite = (j) => { try { localStorage.setItem(JKEY, JSON.stringify(j)); } catch {} };
+  const jPut = (id, body) => { const j = jRead(); j[id] = { ...body, at: Date.now() }; jWrite(j); };
+  async function saveReview(id, body) {
+    jPut(id, body);
+    let lastErr;
+    for (let i = 0; i < 3; i++) {
+      try { return (await api("/api/admin/review", { method: "POST", body: { id, ...body } })).review; }
+      catch (e) { lastErr = e; if (!S.user) break; await new Promise((r) => setTimeout(r, 700 * (i + 1))); }
+    }
+    throw lastErr;
+  }
+  // After loading: re-apply decisions the server doesn't show yet, and send them again.
+  function reconcile() {
+    if (!S.data) return;
+    const j = jRead(), failed = new Set(S.data.failed || []);
+    let resend = [];
+    for (const [id, p] of Object.entries(j)) {
+      const c = S.data.cvs.find((x) => x.id === id);
+      if (!c) { if (Date.now() - p.at > 864e5) delete j[id]; continue; }
+      const sv = c.review;
+      const same = sv && sv.status === p.status && JSON.stringify(sv.ov || {}) === JSON.stringify(p.ov || {});
+      if (same || (sv && sv.ts > p.at)) { delete j[id]; continue; }
+      c.review = { ...(sv || {}), status: p.status, star: p.star, note: p.note, ov: p.ov, ts: p.at };
+      if (!failed.has(id)) resend.push([id, p]);
+    }
+    jWrite(j);
+    resend.forEach(([id, p]) => { const { at, ...body } = p; api("/api/admin/review", { method: "POST", body: { id, ...body } }).then(() => {}).catch(() => {}); });
+  }
   async function rvSet(id, bucket) {
     const c = S.data.cvs.find((x) => x.id === id);
     if (!c) return;
@@ -750,9 +780,8 @@
     const fromB = BUCKETS.find((b) => b[0] === bucketOf(rec({ ...c, review: prev })));
     toast(bucket === "new" ? `↩ ${c.name} removed from ${fromB ? fromB[1] : "list"}` : `${lbl[2]} ${c.name} → ${lbl[1]}`);
     try {
-      const res = await api("/api/admin/review", { method: "POST", body: { id, status, star: rv.star || 0, note: rv.note || "", ov: rv.ov || {} } });
-      c.review = res.review;
-    } catch (e) { c.review = prev; toast(e.message, "bad"); render(); }
+      c.review = await saveReview(id, { status, star: rv.star || 0, note: rv.note || "", ov: rv.ov || {} });
+    } catch (e) { toast(`Couldn't save to the server (${e.message}). Kept in this browser — it will retry on next load.`, "bad"); }
   }
 
   // ---------- traffic ----------
@@ -820,7 +849,7 @@
   }
 
   async function loadData() {
-    try { S.data = await api("/api/admin/data"); } catch (e) { if (S.user) toast(e.message, "bad"); }
+    try { S.data = await api("/api/admin/data"); reconcile(); } catch (e) { if (S.user) toast(e.message, "bad"); }
     render();
   }
 
@@ -1080,9 +1109,9 @@
       ["targetPosition", "gender", "location"].forEach((k) => { if (fd[k]) ov[k] = fd[k]; });
       btn.disabled = true;
       try {
-        const res = await api("/api/admin/review", { method: "POST", body: { id, status: fd.status || "new", star: Number(fd.star || 0), note: fd.note || "", ov } });
+        const review = await saveReview(id, { status: fd.status || "new", star: Number(fd.star || 0), note: fd.note || "", ov });
         const c = S.data.cvs.find((x) => x.id === id);
-        if (c) c.review = res.review;
+        if (c) c.review = review;
         toast("✅ Saved");
         render();
       } catch (x) { toast(x.message, "bad"); btn.disabled = false; }

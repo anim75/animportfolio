@@ -13,7 +13,7 @@ export default function AdminPage() {
       <div id="adm" className="adm">
         <div className="adm-boot"><span className="adm-spin" /> Loading admin…</div>
       </div>
-      <Script src="/admin/admin.js?v=34" strategy="afterInteractive" />
+      <Script src="/admin/admin.js?v=35" strategy="afterInteractive" />
     </>
   );
 }
