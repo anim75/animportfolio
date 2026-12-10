@@ -470,7 +470,7 @@
     const tools = `<div class="rv-tools"><div class="adm-seg"><button class="${S.rMode === "slides" ? "on" : ""}" data-act="rvmode" data-v="slides">🖼 Slides</button><button class="${S.rMode === "list" ? "on" : ""}" data-act="rvmode" data-v="list">☰ List</button></div>
       <button class="adm-btn ghost sm" data-act="rvzip" ${list.length ? "" : "disabled"}>⬇ Download all PDFs (${list.length})</button></div>`;
     const bname = BUCKETS.find((b) => b[0] === S.rBucket)[1];
-    const head = `<header class="adm-top rv-top"><div class="rv-title"><h1>Review CVs</h1><p>Sort every CV into a pipeline.</p></div>${buckets}</header>${roles}${tools}`;
+    const head = `<header class="adm-top rv-top"><div class="rv-title"><h1>Review CVs</h1><p>Sort every CV into a pipeline.</p></div>${buckets}</header><div class="rv-topctl ${S.rMode === "slides" && list.length ? "web-hide" : ""}">${roles}${tools}</div>`;
     if (!list.length) {
       return `${head}<div class="adm-card rv-empty"><div class="rv-emo">${S.rBucket === "new" ? "🎉" : "📭"}</div><h3>${S.rBucket === "new" ? "All caught up!" : `No CVs in ${bname}`}</h3><p>${S.rBucket === "new" ? "Every CV in this tab has been sorted." : "CVs you move here will show up in this list."}</p></div>`;
     }
@@ -494,7 +494,11 @@
         <div class="rv-who"><span class="adm-mav lg" style="--h:${hue(r.name)}">${esc(initials(r.name))}</span><div class="nm"><b>${esc(r.name)}</b><small>${fmtDT(r.ts)}</small></div>${r.analysed ? ring(r.fit, 48) : ""}</div>
         <div class="rv-meta"><span class="adm-role ${r.role === "Product" ? "" : "biz"}">${esc(r.role)}</span><a href="tel:${esc(r.phone)}">📞 ${esc(r.phone)}</a></div>
         ${info}
-        <div class="rv-acts">${actions}</div>
+        <div class="rv-ctrl">
+          <div class="rv-snav"><button class="rv-arrow" data-act="rvprev" ${S.rIdx ? "" : "disabled"} aria-label="Previous CV">‹</button><span class="rv-count"><b>${S.rIdx + 1}</b> / ${list.length}</span><button class="rv-arrow" data-act="rvnext" ${S.rIdx < list.length - 1 ? "" : "disabled"} aria-label="Next CV">›</button></div>
+          <div class="rv-acts">${actions}</div>
+          <div class="rv-sopts"><span class="rv-lbl">Role</span>${roles}<span class="rv-lbl">View</span>${tools}</div>
+        </div>
 
         <p class="rv-keys">Keyboard: ← → to move · S shortlist · W waiting · R reject</p>
       </aside>
@@ -512,8 +516,11 @@
     const box = $("#rvDoc");
     if (!box) return;
     const id = box.dataset.id;
+    const web = window.innerWidth > 900;
+    if (web) { const top = box.getBoundingClientRect().top + window.scrollY; box.style.height = Math.max(460, Math.round(window.innerHeight - top - 18)) + "px"; } else box.style.height = "";
     const w = Math.round(box.clientWidth);
-    const key = `${id}@${w}`;
+    const h = Math.round(box.clientHeight);
+    const key = `${id}@${w}x${web ? h : 0}`;
     const cached = pdfNodes.get(key);
     if (cached) { box.innerHTML = ""; box.appendChild(cached); return; }
     try {
@@ -525,9 +532,11 @@
       for (let n = 1; n <= Math.min(doc.numPages, 8); n++) {
         const page = await doc.getPage(n);
         const base = page.getViewport({ scale: 1 });
-        const vp = page.getViewport({ scale: ((w - 2) / base.width) * dpr });
+        const cssW = web ? Math.min(w - 36, ((h - 36) * base.width) / base.height) : w - 2;
+        const vp = page.getViewport({ scale: (cssW / base.width) * dpr });
         const c = document.createElement("canvas");
         c.width = vp.width; c.height = vp.height;
+        if (web) c.style.width = Math.round(cssW) + "px";
         await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
         node.appendChild(c);
         if (n === 1) { const live = $("#rvDoc"); if (live && live.dataset.id === id) { live.innerHTML = ""; live.appendChild(node); } }
