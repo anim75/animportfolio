@@ -478,7 +478,7 @@
     const tools = `<div class="rv-tools"><div class="adm-seg"><button class="${S.rMode === "slides" ? "on" : ""}" data-act="rvmode" data-v="slides">🖼 Slides</button><button class="${S.rMode === "list" ? "on" : ""}" data-act="rvmode" data-v="list">☰ List</button></div>
       <button class="adm-btn pri sm rv-imp" data-act="import">⬆ Import CVs</button><button class="adm-btn ghost sm" data-act="rvzip" ${list.length ? "" : "disabled"}>⬇ Download all PDFs (${list.length})</button></div>`;
     const bname = BUCKETS.find((b) => b[0] === S.rBucket)[1];
-    const head = `<header class="adm-top rv-top"><div class="rv-title"><h1>Review CVs ${rvSearchBtn("web")}</h1><p>Sort every CV into a pipeline.</p></div>${buckets}</header>${S.rqOpen || S.rq ? `<div class="rv-search">${SEARCH_IC}<input id="rvQ" type="search" placeholder="Search name, phone, position, location…" value="${esc(S.rq || "")}" autocomplete="off"><span class="rv-scount">${S.rq ? `${all.length} found` : ""}</span><button class="rv-sx" data-act="rvsearchclose" aria-label="Close search">✕</button></div>` : ""}<div class="rv-topctl ${S.rMode === "slides" && list.length ? "web-hide" : ""}">${roles}${tools}</div>`;
+    const head = `<header class="adm-top rv-top"><div class="rv-title"><h1>Review CVs ${rvSearchBtn("web")}</h1><p>Sort every CV into a pipeline.</p></div>${buckets}</header><div class="rv-topctl ${S.rMode === "slides" && list.length ? "web-hide" : ""}">${roles}${tools}</div>${S.rqOpen || S.rq ? `<div class="rv-search ${S.rMode === "slides" && list.length ? "web-hide" : ""}">${SEARCH_IC}<input id="rvQ" type="search" placeholder="Search name, phone, position, location…" value="${esc(S.rq || "")}" autocomplete="off"><span class="rv-scount">${S.rq ? `${all.length} found` : ""}</span><button class="rv-sx" data-act="rvsearchclose" aria-label="Close search">✕</button></div>` : ""}`;
     if (!list.length) {
       return `${head}<div class="adm-card rv-empty"><div class="rv-emo">${S.rBucket === "new" ? "🎉" : "📭"}</div><h3>${S.rBucket === "new" ? "All caught up!" : `No CVs in ${bname}`}</h3><p>${S.rBucket === "new" ? "Every CV in this tab has been sorted." : "CVs you move here will show up in this list."}</p><button class="adm-btn pri sm" data-act="import" style="margin-top:14px">⬆ Import CVs</button></div>`;
     }
@@ -509,7 +509,7 @@
         <div class="rv-ctrl">
 
           <div class="rv-acts">${actions}</div>
-          <div class="rv-sopts"><span class="rv-lbl">Role</span>${roles}<span class="rv-lbl">View</span>${tools}</div>
+          <div class="rv-sopts"><div class="rv-search sm">${SEARCH_IC}<input id="rvQs" type="search" placeholder="Search CVs…" value="${esc(S.rq || "")}" autocomplete="off">${S.rq ? `<span class="rv-scount">${all.length}</span><button class="rv-sx" data-act="rvsearchclose" aria-label="Clear search">✕</button>` : ""}</div><span class="rv-lbl">View</span>${tools}</div>
         </div>
 
         <p class="rv-keys">Keyboard: ← → to move · S shortlist · W waiting · R reject · + − zoom</p>
@@ -1040,7 +1040,7 @@
   root.addEventListener("input", (e) => {
     const t = e.target;
     if (t.id === "fq") { S.f.q = t.value; clearTimeout(t._d); t._d = setTimeout(render, 180); }
-    if (t.id === "rvQ") { S.rq = t.value; clearTimeout(t._d); t._d = setTimeout(() => { S.rIdx = 0; render(); const i = $("#rvQ"); if (i) { i.focus(); const n = i.value.length; i.setSelectionRange(n, n); } }, 200); }
+    if (t.id === "rvQ" || t.id === "rvQs") { const fid = t.id; S.rq = t.value; clearTimeout(t._d); t._d = setTimeout(() => { S.rIdx = 0; render(); const i = $("#" + fid); if (i) { i.focus(); const n = i.value.length; i.setSelectionRange(n, n); } }, 200); }
     if (t.id === "iq") { S.ideaQ = t.value; clearTimeout(t._d); t._d = setTimeout(render, 180); }
     if (t.dataset.act === "range") { S.f[t.dataset.k] = Number(t.value); const b = t.parentElement.querySelector("b"); if (b) b.textContent = t.value === "0" ? "any" : `≥ ${t.value}`; clearTimeout(t._d); t._d = setTimeout(render, 250); }
   });
@@ -1091,7 +1091,7 @@
 
   root.addEventListener("keydown", (e) => { const row = e.target.closest && e.target.closest('.rv-row'); if (row && e.key === 'Enter') row.click(); });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { if (e.target && e.target.id === "rvQ") { S.rqOpen = false; S.rq = ""; S.rIdx = 0; render(); return; } if (S.full) { setFull(false); return; } if (S.open) { S.open = null; render(); } root.classList.remove("menu-open"); return; }
+    if (e.key === "Escape") { if (e.target && (e.target.id === "rvQ" || e.target.id === "rvQs")) { S.rqOpen = false; S.rq = ""; S.rIdx = 0; render(); return; } if (S.full) { setFull(false); return; } if (S.open) { S.open = null; render(); } root.classList.remove("menu-open"); return; }
     if (S.view !== "review" || S.rMode !== "slides" || S.open || !S.user || /input|textarea|select/i.test((e.target.tagName || ""))) return;
     const list = reviewList(); const r = list[S.rIdx];
     if (e.key === "+" || e.key === "=") { S.zoom = Math.min(3, Math.round((S.zoom + 0.15) * 100) / 100); render(); return; }
