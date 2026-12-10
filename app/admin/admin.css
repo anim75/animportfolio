@@ -854,3 +854,11 @@ body:has(.rv-docwrap.full) .rv-bar{z-index:90!important}
 .adm .rv-search.sm input{padding:7px 0!important;font-size:13.5px}
 .rv-search.sm .rv-sx{width:26px;height:26px;font-size:11px}
 @media (min-width:901px){.rv-search.web-hide{display:none}.rv-top:has(+ .rv-topctl.web-hide) .rv-sbtn.web{display:none!important}}
+/* smaller decision buttons */
+@media (min-width:901px){
+  .rv-ctrl .rv-acts{grid-template-columns:repeat(3,auto)!important;justify-content:center;gap:18px!important}
+  .rv-ctrl .rv-acts:has(.a-new){grid-template-columns:repeat(4,auto)!important}
+  .rv-ctrl .rv-act{width:64px!important;height:64px!important;aspect-ratio:auto}
+  .rv-ctrl .rv-act .ic{font-size:24px}
+}
+@media (max-width:900px){.rv-bar .rv-act{width:56px!important;height:56px!important}.rv-bar .rv-act .ic{font-size:24px}}
