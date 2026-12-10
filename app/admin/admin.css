@@ -762,3 +762,16 @@ html[data-theme=light] .adm{--ok:#16a34a;--wt:#b88a00;--no:#dc2626}
 .rv-fsnav button:disabled{opacity:.35}
 body:has(.rv-docwrap.full) .rv-bar{z-index:90!important}
 @media (max-width:900px){.rv-docwrap.full .rv-zoom{top:62px;bottom:auto;right:10px}}
+
+/* ===== arrows + counter inside the CV viewer ===== */
+.rv-side-arrow{position:absolute;top:50%;z-index:5;width:46px;height:46px;margin-top:-23px;border-radius:50%!important;display:grid!important;place-items:center;font-size:30px!important;line-height:1;padding-bottom:3px!important;color:#fff!important;background:rgba(20,16,40,.72)!important;border:1px solid rgba(167,139,250,.45)!important;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 8px 24px rgba(0,0,0,.35);text-align:center!important;transition:transform .2s,background .2s,opacity .2s}
+.rv-side-arrow.l{left:14px}.rv-side-arrow.r{right:14px}
+.rv-side-arrow:hover:not(:disabled){background:rgba(124,58,237,.85)!important;transform:scale(1.08)}
+.rv-side-arrow:active:not(:disabled){transform:scale(.92)}
+.rv-side-arrow:disabled{opacity:.25;cursor:default}
+.rv-countpill{position:absolute;top:14px;right:16px;z-index:5;padding:7px 14px;border-radius:999px;background:rgba(20,16,40,.78);border:1px solid rgba(167,139,250,.45);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#c4b5fd;font-family:var(--mono);font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.35);pointer-events:none}
+.rv-countpill b{color:#fff;font-size:15px}
+@media (max-width:900px){
+  .rv-side-arrow{display:none!important}
+  .rv-countpill{top:10px;left:10px;right:auto;padding:5px 11px;font-size:12px}.rv-countpill b{font-size:13px}
+}
