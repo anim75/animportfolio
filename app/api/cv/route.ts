@@ -1,7 +1,7 @@
 import { put } from "@vercel/blob";
 import { after } from "next/server";
 import { analysePdf, gatewayToken } from "@/lib/analyze";
-import { putJson } from "@/lib/store";
+import { listAll, putJson } from "@/lib/store";
 import { markHash, sha256 } from "@/lib/cvhash";
 
 // Drop CV: stores the PDF + details in the private Blob store and mirrors a row to Google Sheets.
@@ -9,6 +9,19 @@ import { markHash, sha256 } from "@/lib/cvhash";
 //   cvmeta/<id>.json    { id, ts, name, phone, file, size }
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
+
+// GET: public count of CVs received (cached for 5 minutes per instance)
+let counted: { n: number; at: number } | null = null;
+export async function GET() {
+  if (!counted || Date.now() - counted.at > 5 * 60_000) {
+    try {
+      counted = { n: (await listAll("cvmeta/")).length, at: Date.now() };
+    } catch {
+      if (!counted) return Response.json({ count: null }, { status: 503 });
+    }
+  }
+  return Response.json({ count: counted.n }, { headers: { "cache-control": "public, s-maxage=300, stale-while-revalidate=600" } });
+}
 
 const MAX = 4 * 1024 * 1024;
 const ROLES = ["Product", "DCB & VAS Business"]; // Vercel functions accept bodies up to 4.5 MB

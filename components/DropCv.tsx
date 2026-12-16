@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const MAX = 4 * 1024 * 1024;
 const ROLES = ["Product", "DCB & VAS Business"];
@@ -16,6 +16,10 @@ export default function DropCv() {
   const [err, setErr] = useState("");
   const [done, setDone] = useState(false);
   const inp = useRef<HTMLInputElement>(null);
+  const [count, setCount] = useState<number | null>(null);
+  useEffect(() => {
+    fetch("/api/cv").then((r) => r.json()).then((j) => typeof j.count === "number" && setCount(j.count)).catch(() => {});
+  }, []);
 
   const pick = (f?: File | null) => {
     setErr("");
@@ -50,6 +54,7 @@ export default function DropCv() {
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || "Upload failed, please try again.");
       setDone(true);
+      setCount((c) => (c === null ? c : c + 1));
     } catch (x) {
       setErr(x instanceof Error ? x.message : "Upload failed, please try again.");
     } finally {
@@ -80,6 +85,7 @@ export default function DropCv() {
         <div className="dcv-copy">
           <span className="dcv-tag">📄 Open for talent</span>
           <h1 className="h2">Drop your <span className="gtext">CV</span>.</h1>
+          {count !== null && count > 0 && <span className="dcv-count"><i />{count.toLocaleString()} CVs dropped so far</span>}
         </div>
 
         <div className="ibox dcv-box">
