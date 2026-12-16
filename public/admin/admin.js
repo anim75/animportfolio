@@ -531,6 +531,49 @@
     const gapL = cr.left - wr.left, gapR = wr.right - cr.right;
     void gapL; void gapR; // arrows now sit outside the viewer (fixed)
   }
+  // Selectable text + clickable links over a rendered PDF page
+  const URL_RE = /(https?:\/\/[^\s]+|www\.[^\s]+|(?:linkedin|github|behance|dribbble|medium)\.com\/[^\s]*|[\w.+-]+@[\w-]+\.[\w.]+|\+?880[\d\s-]{10,14}|\b01[3-9]\d{8}\b)/i;
+  const hrefOf = (t) => { t = t.replace(/[),.;]+$/, ""); if (/^[\w.+-]+@[\w-]+\.[\w.]+$/.test(t)) return "mailto:" + t; if (/^[+\d][\d\s-]+$/.test(t)) return "tel:" + t.replace(/[\s-]/g, ""); return /^https?:/i.test(t) ? t : "https://" + t; };
+  const safeHref = (u) => /^(https?:|mailto:|tel:)/i.test(u || "") ? u : "";
+  async function addPdfLayers(lib, page, pg, scale) {
+    const vp = page.getViewport({ scale });
+    const tl = document.createElement("div");
+    tl.className = "rv-tl";
+    const ctx = document.createElement("canvas").getContext("2d");
+    const tc = await page.getTextContent();
+    const frag = document.createDocumentFragment();
+    for (const it of tc.items) {
+      if (!it.str || !it.str.trim()) { if (it.hasEOL) frag.appendChild(document.createElement("br")); continue; }
+      const tx = lib.Util.transform(vp.transform, it.transform);
+      const fh = Math.hypot(tx[2], tx[3]);
+      if (fh < 1) continue;
+      const ang = Math.atan2(tx[1], tx[0]);
+      const m = it.str.match(URL_RE);
+      const sp = document.createElement(m ? "a" : "span");
+      if (m) { sp.href = hrefOf(m[0]); sp.target = "_blank"; sp.rel = "noopener noreferrer"; sp.title = sp.href.replace(/^(mailto|tel):/, ""); }
+      sp.textContent = it.str;
+      ctx.font = `${fh}px sans-serif`;
+      const mw = ctx.measureText(it.str).width;
+      const sx = mw > 0 && it.width ? (it.width * scale) / mw : 1;
+      sp.style.cssText = `left:${tx[4]}px;top:${tx[5] - fh * 0.82}px;font-size:${fh}px;transform:${ang ? `rotate(${ang}rad) ` : ""}scaleX(${sx})`;
+      frag.appendChild(sp);
+      if (it.hasEOL) frag.appendChild(document.createElement("br"));
+    }
+    tl.appendChild(frag);
+    pg.appendChild(tl);
+    // real link annotations (LinkedIn, portfolio, email buttons…)
+    const ann = await page.getAnnotations();
+    for (const a of ann) {
+      const href = safeHref(a.url || a.unsafeUrl);
+      if (a.subtype !== "Link" || !href) continue;
+      const [x1, y1, x2, y2] = vp.convertToViewportRectangle(a.rect);
+      const el = document.createElement("a");
+      el.className = "rv-lnk";
+      el.href = href; el.target = "_blank"; el.rel = "noopener noreferrer"; el.title = href.replace(/^mailto:/, "");
+      el.style.cssText = `left:${Math.min(x1, x2)}px;top:${Math.min(y1, y2)}px;width:${Math.abs(x2 - x1)}px;height:${Math.abs(y2 - y1)}px`;
+      pg.appendChild(el);
+    }
+  }
   async function mountPdf() {
     const box = $("#rvDoc");
     if (!box) return;
@@ -559,10 +602,13 @@
         const vp = page.getViewport({ scale: (cssW / base.width) * dpr });
         const c = document.createElement("canvas");
         c.width = vp.width; c.height = vp.height;
-        if (web) c.style.width = Math.round(cssW) + "px";
         await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
-        node.appendChild(c);
-        c.style.width = Math.round(cssW) + "px";
+        const pg = document.createElement("div");
+        pg.className = "rv-pg";
+        pg.style.width = Math.round(cssW) + "px";
+        pg.appendChild(c);
+        node.appendChild(pg);
+        addPdfLayers(lib, page, pg, cssW / base.width).catch(() => {});
         if (n === 1) { const live = $("#rvDoc"); if (live && live.dataset.id === id) { live.innerHTML = ""; live.appendChild(node); restore(); placeArrows(); } }
       }
       if (doc.numPages > 8) { const more = document.createElement("a"); more.className = "rv-more"; more.href = `/api/admin/cv?id=${id}`; more.target = "_blank"; more.textContent = `+ ${doc.numPages - 8} more pages — open full PDF`; node.appendChild(more); }

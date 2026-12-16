@@ -862,3 +862,15 @@ body:has(.rv-docwrap.full) .rv-bar{z-index:90!important}
   .rv-ctrl .rv-act .ic{font-size:24px}
 }
 @media (max-width:900px){.rv-bar .rv-act{width:56px!important;height:56px!important}.rv-bar .rv-act .ic{font-size:24px}}
+
+/* ---------- PDF: selectable text + clickable links ---------- */
+.rv-pages .rv-pg{position:relative;flex:none;margin:0 auto;max-width:none}
+.rv-pages .rv-pg canvas{width:100%!important;max-width:none!important;margin:0!important}
+.rv-tl{position:absolute;inset:0;overflow:hidden;line-height:1;z-index:1}
+.rv-tl span,.rv-tl a{position:absolute;white-space:pre;color:transparent;transform-origin:0 0;font-family:sans-serif;cursor:text}
+.rv-tl a{cursor:pointer;text-decoration:none;border-bottom:1.5px solid rgba(124,92,255,.55)}
+.rv-tl a:hover{background:rgba(124,92,255,.14)}
+.rv-tl ::selection{background:rgba(124,92,255,.32);color:transparent}
+.rv-lnk{position:absolute;z-index:2;border-radius:3px;outline:1.5px solid rgba(124,92,255,.0);transition:background .15s,outline-color .15s}
+.rv-lnk:hover{background:rgba(124,92,255,.16);outline-color:rgba(124,92,255,.6)}
+@media (min-width:901px){.rv-doc .rv-pages .rv-pg{box-shadow:0 10px 30px rgba(0,0,0,.35)}.rv-doc .rv-pages .rv-pg canvas{box-shadow:none}}
