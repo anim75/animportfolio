@@ -5,5 +5,5 @@ import Script from "next/script";
 // video player, Idea Lab, CV modal ...) lives in /public/site.js and runs
 // once the page has hydrated.
 export default function SiteScripts() {
-  return <Script src="/site.js" strategy="afterInteractive" />;
+  return <Script src="/site.js?v=2" strategy="afterInteractive" />;
 }
