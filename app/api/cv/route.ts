@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { analysePdf, gatewayToken } from "@/lib/analyze";
 import { listAll, putJson } from "@/lib/store";
 import { markHash, sha256 } from "@/lib/cvhash";
+import { addDelta } from "@/lib/cvindex";
 
 // Drop CV: stores the PDF + details in the private Blob store and mirrors a row to Google Sheets.
 //   cvs/<id>.pdf        the CV file (private)
@@ -59,6 +60,7 @@ export async function POST(req: Request) {
     const h = sha256(buf);
     await markHash(h, id);
     await putJson(`cvhashed/${id}.json`, { h });
+    await addDelta({ id, meta: { id, ts, name, phone, role, file: fname, size: file.size }, hash: h }).catch(() => {});
   } catch {
     return Response.json({ error: "Upload failed, please try again." }, { status: 500 });
   }
@@ -69,6 +71,7 @@ export async function POST(req: Request) {
     try {
       const a = await analysePdf(buf, fname, token);
       await putJson(`cvai/${id}/${a.ts}.json`, a);
+      await addDelta({ id, ai: a as unknown as Record<string, unknown> });
     } catch {
       /* the admin panel can retry analysis later */
     }

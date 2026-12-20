@@ -1,5 +1,5 @@
 import { readSession, unauthorized } from "@/lib/auth";
-import { listAll, readBlob, readBuffer, readJson } from "@/lib/store";
+import { listAll, readBlob, readBuffer } from "@/lib/store";
 import { zipStream } from "@/lib/zip";
 import { loadCvs } from "@/lib/admindata";
 
@@ -38,9 +38,11 @@ export async function GET(req: Request) {
       if (!ids.length) return new Response(`No CVs in "${bucket}" right now.`, { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
     } else if (!ids.length) ids = (await listAll("cvmeta/")).map((b) => (b.pathname.match(/^cvmeta\/(.+)\.json$/) || [])[1]).filter(Boolean);
     const used = new Set<string>();
+    const names = new Map((await loadCvs().catch(() => [])).map((c) => [c.id, c.name] as const));
     async function* files() {
       for (const id of ids) {
-        const [meta, pdf] = await Promise.all([readJson<{ name?: string }>(`cvmeta/${id}.json`), readBuffer(`cvs/${id}.pdf`)]);
+        const meta = { name: names.get(id) || "" };
+        const pdf = await readBuffer(`cvs/${id}.pdf`);
         if (!pdf) continue;
         let n = safe(meta?.name || id);
         for (let k = 2; used.has(n.toLowerCase()); k++) n = `${safe(meta?.name || id)} (${k})`;

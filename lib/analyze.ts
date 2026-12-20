@@ -1,3 +1,4 @@
+import { addDelta } from "./cvindex";
 import { putJson, readBuffer } from "./store";
 import { claudeOnce, hasClaudeKey } from "./claude";
 
@@ -192,5 +193,6 @@ export async function analyseStoredCv(id: string, fileName: string, token: strin
   if (!pdf) throw new Error("PDF not found");
   const a = await analysePdf(pdf, fileName, token);
   await putJson(`cvai/${id}/${a.ts}.json`, a);
+  await addDelta({ id, ai: a as unknown as Record<string, unknown> }).catch(() => {});
   return a;
 }

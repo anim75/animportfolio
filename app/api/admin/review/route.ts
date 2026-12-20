@@ -1,3 +1,4 @@
+import { addDelta } from "@/lib/cvindex";
 import { readSession, unauthorized } from "@/lib/auth";
 import { putJson } from "@/lib/store";
 
@@ -25,5 +26,6 @@ export async function POST(req: Request) {
     ts: Date.now(),
   };
   await putJson(`cvreview/${id}/${review.ts}.json`, review);
+  await addDelta({ id, review }).catch(() => {});
   return Response.json({ review });
 }

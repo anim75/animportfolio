@@ -4,6 +4,7 @@ import { readSession, unauthorized } from "@/lib/auth";
 import { analysePdf, gatewayToken } from "@/lib/analyze";
 import { deleteCvs, duplicateGroups, knownHashes, markHash, sha256 } from "@/lib/cvhash";
 import { putJson } from "@/lib/store";
+import { addDelta } from "@/lib/cvindex";
 
 // Admin CV import: one PDF per request. Skips exact duplicates (same file content).
 // GET  -> { hashes: [...] } so the panel can skip duplicates before uploading
@@ -63,12 +64,14 @@ export async function POST(req: Request) {
   await put(`cvmeta/${id}.json`, JSON.stringify(meta), { ...opts, contentType: "application/json" });
   await markHash(hash, id);
   await putJson(`cvhashed/${id}.json`, { h: hash });
+  await addDelta({ id, meta, hash }).catch(() => {});
 
   const token = gatewayToken(req);
   after(async () => {
     try {
       const a = await analysePdf(buf, fname, token);
       await putJson(`cvai/${id}/${a.ts}.json`, a);
+      await addDelta({ id, ai: a as unknown as Record<string, unknown> });
     } catch {
       /* can be analysed later from the panel */
     }

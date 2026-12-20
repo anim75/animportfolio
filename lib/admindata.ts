@@ -5,7 +5,8 @@ export type CvMeta = { id: string; ts: number; name: string; phone: string; role
 export type CvItem = CvMeta & { ai: Record<string, unknown> | null; review: Record<string, unknown> | null };
 
 export async function loadCvs(): Promise<CvItem[]> {
-  return (await loadCvsChecked()).cvs;
+  const { loadIndex } = await import("./cvindex");
+  return (await loadIndex()).cvs;
 }
 
 /** CVs with AI + review. `failed` lists CV ids whose saved decision could not be read this time. */

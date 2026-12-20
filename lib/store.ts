@@ -72,7 +72,7 @@ const jsonCache = new Map<string, unknown>();
 export async function readJsonStable<T>(pathname: string, info?: BlobInfo): Promise<T | undefined> {
   const key = `${pathname}|${info?.uploadedAt || ""}`;
   if (jsonCache.has(key)) return jsonCache.get(key) as T;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 2; i++) {
     try {
       const r = await readBlob(pathname, info);
       if (r) {
