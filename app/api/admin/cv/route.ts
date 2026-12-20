@@ -29,8 +29,9 @@ export async function GET(req: Request) {
       }
     }
     const day = new Date().toISOString().slice(0, 10);
+    const tag = (url.searchParams.get("name") || "").replace(/[^A-Za-z0-9 &-]/g, "").trim().replace(/\s+/g, "-").slice(0, 40);
     return new Response(zipStream(files()), {
-      headers: { "content-type": "application/zip", "content-disposition": `attachment; filename="CVs-${day}.zip"`, "cache-control": "no-store" },
+      headers: { "content-type": "application/zip", "content-disposition": `attachment; filename="CVs-${tag ? tag + "-" : ""}${day}.zip"`, "cache-control": "no-store" },
     });
   }
 
