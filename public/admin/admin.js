@@ -899,7 +899,10 @@
   }
 
   async function loadData() {
-    try { S.data = await api("/api/admin/data"); reconcile(); } catch (e) { if (S.user) toast(e.message, "bad"); }
+    try {
+      S.data = await api("/api/admin/data"); reconcile();
+      if (S.data.unreadable) toast(`${S.data.unreadable} of ${S.data.cvs.length} CVs couldn't be fully loaded (storage: ${S.data.readError || "read failed"}). Reload in a minute.`, "bad");
+    } catch (e) { if (S.user) toast(`Couldn't load CVs: ${e.message}`, "bad"); }
     render();
   }
 

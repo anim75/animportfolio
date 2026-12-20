@@ -20,6 +20,9 @@ export async function listAll(prefix: string): Promise<BlobInfo[]> {
   return out;
 }
 
+/** Last reason a blob read failed (shown in the admin panel to diagnose storage problems). */
+export const readDiag = { error: "", failures: 0 };
+
 export async function readBlob(pathname: string, info?: BlobInfo): Promise<Response | null> {
   if (typeof B.get === "function") {
     try {
@@ -27,8 +30,8 @@ export async function readBlob(pathname: string, info?: BlobInfo): Promise<Respo
       const body = r?.stream ?? r?.body;
       if (body) return new Response(body);
       if (r && typeof r.arrayBuffer === "function") return new Response(await r.arrayBuffer());
-    } catch {
-      /* fall through */
+    } catch (e) {
+      readDiag.error = `get: ${String((e as Error)?.message || e).slice(0, 240)}`;
     }
   }
   let b = info;
@@ -41,7 +44,11 @@ export async function readBlob(pathname: string, info?: BlobInfo): Promise<Respo
     headers: { authorization: `Bearer ${process.env.BLOB_READ_WRITE_TOKEN}` },
     cache: "no-store",
   });
-  return f.ok ? f : null;
+  if (!f.ok) {
+    readDiag.error = `fetch ${f.status}: ${(await f.text().catch(() => "")).slice(0, 200)}`;
+    return null;
+  }
+  return f;
 }
 
 export async function readJson<T>(pathname: string, info?: BlobInfo): Promise<T | null> {
@@ -74,11 +81,12 @@ export async function readJsonStable<T>(pathname: string, info?: BlobInfo): Prom
         jsonCache.set(key, j);
         return j;
       }
-    } catch {
-      /* retry */
+    } catch (e) {
+      readDiag.error = `read: ${String((e as Error)?.message || e).slice(0, 240)}`;
     }
     await sleep(250 * (i + 1));
   }
+  readDiag.failures++;
   return undefined;
 }
 

@@ -9,21 +9,28 @@ export async function loadCvs(): Promise<CvItem[]> {
 }
 
 /** CVs with AI + review. `failed` lists CV ids whose saved decision could not be read this time. */
-export async function loadCvsChecked(): Promise<{ cvs: CvItem[]; failed: string[] }> {
+export async function loadCvsChecked(): Promise<{ cvs: CvItem[]; failed: string[]; unreadable: number }> {
   const failed: string[] = [];
+  let unreadable = 0;
   const [metaB, aiB, revB] = await Promise.all([listAll("cvmeta/"), listAll("cvai/"), listAll("cvreview/")]);
   const ai = newestPerId(aiB, "cvai/");
   const rev = newestPerId(revB, "cvreview/");
   const out = await mapLimit(metaB, 10, async (b) => {
-    const m = await readJsonStable<CvMeta>(b.pathname, b);
-    if (!m) return null;
+    let m = await readJsonStable<CvMeta>(b.pathname, b);
+    if (!m) {
+      // details couldn't be read right now: still list the CV so it never disappears from the panel
+      const id = (b.pathname.match(/^cvmeta\/(.+)\.json$/) || [])[1];
+      if (!id) return null;
+      unreadable++;
+      m = { id, ts: Number(id.split("-")[0]) || 0, name: "", phone: "", file: "", size: 0 };
+    }
     const a = ai.get(m.id);
     const r = rev.get(m.id);
     const [aj, rj] = await Promise.all([a ? readJsonStable<Record<string, unknown>>(a.pathname, a) : null, r ? readJsonStable<Record<string, unknown>>(r.pathname, r) : null]);
     if (r && rj === undefined) failed.push(m.id);
     return { ...m, ai: aj ?? null, review: rj ?? null };
   });
-  return { cvs: out.filter((x): x is CvItem => !!x), failed };
+  return { cvs: out.filter((x): x is CvItem => !!x), failed, unreadable };
 }
 
 export async function loadIdeas() {
