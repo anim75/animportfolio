@@ -89,6 +89,7 @@
     r.expBand = expBand(r.exp);
     r.ageBand = ageBand(r.age);
     r.edu = eduLabel(r);
+    r._hay = [cv.name, cv.file, cv.phone, JSON.stringify(a)].join(" ").toLowerCase();
     return r;
   }
   const allRecs = () => (S.data ? S.data.cvs.map(rec) : []);
@@ -457,13 +458,16 @@
   const qMatch = (r) => {
     const q = (S.rq || "").trim().toLowerCase();
     if (!q) return true;
-    const hay = [r.name, r.phone, r.email, r.pos, r.title, r.company, r.loc, r.uni, r.degree, r.file, r.role].join(" ").toLowerCase();
+    const hay = [r.name, r.phone, r.email, r.pos, r.title, r.company, r.loc, r.uni, r.degree, r.file, r.role, r._hay || ""].join(" ").toLowerCase();
     return q.split(/\s+/).every((w) => hay.includes(w) || hay.replace(/[\s+-]/g, "").includes(w.replace(/[\s+-]/g, "")));
   };
   const rvSearchBtn = (cls = "") => `<button class="rv-sbtn ${cls} ${S.rqOpen || S.rq ? "on" : ""}" data-act="rvsearch" title="Search CVs" aria-label="Search CVs">${SEARCH_IC}</button>`;
   function reviewList() {
-    return allRecs().filter(qMatch).filter(roleMatch).filter((r) => bucketOf(r) === S.rBucket).sort((a, b) => b.ts - a.ts);
+    // While searching, look through every bucket and role so older / already-sorted CVs are found too
+    const searching = !!(S.rq || "").trim();
+    return allRecs().filter(qMatch).filter((r) => searching || (roleMatch(r) && bucketOf(r) === S.rBucket)).sort((a, b) => b.ts - a.ts);
   }
+  const bucketTag = (r) => { const b = BUCKETS.find((x) => x[0] === bucketOf(r)); return (S.rq || "").trim() && b ? `<span class="rv-btag bt-${b[0]}">${b[1]}</span>` : ""; };
   function reviewView() {
     const all = allRecs().filter(qMatch);
     const inRole = all.filter(roleMatch);
@@ -484,7 +488,7 @@
     }
     if (S.rMode === "list") {
       const rm = S.rBucket !== "new";
-      return `${head}<div class="rv-list">${list.map((x, i) => `<div class="rv-row" role="button" tabindex="0" data-act="rvgo" data-v="${i}" style="--d:${Math.min(i, 12) * 30}ms"><span class="adm-mav" style="--h:${hue(x.name)}">${esc(initials(x.name))}</span><span class="nm"><b>${esc(x.name)}</b><small>${esc(x.role)} · ${fmtDT(x.ts)}</small></span>${x.analysed ? ring(x.fit, 34) : ""}
+      return `${head}<div class="rv-list">${list.map((x, i) => `<div class="rv-row" role="button" tabindex="0" data-act="rvgo" data-v="${i}" style="--d:${Math.min(i, 12) * 30}ms"><span class="adm-mav" style="--h:${hue(x.name)}">${esc(initials(x.name))}</span><span class="nm"><b>${esc(x.name)}</b><small>${bucketTag(x)}${esc(x.role)} · ${fmtDT(x.ts)}</small></span>${x.analysed ? ring(x.fit, 34) : ""}
         ${rm ? "" : `<span class="rv-quick"><button class="rv-q q-s" data-act="rvset" data-v="shortlist" data-id="${x.id}" title="Shortlist" aria-label="Shortlist"><span class="ic">${ICON["✓"]}</span><i class="spark"></i></button><button class="rv-q q-w" data-act="rvset" data-v="waiting" data-id="${x.id}" title="Waiting" aria-label="Waiting"><span class="ic">${ICON["⏳"]}</span><i class="spark"></i></button><button class="rv-q q-r" data-act="rvset" data-v="reject" data-id="${x.id}" title="Reject" aria-label="Reject"><span class="ic">${ICON["✕"]}</span><i class="spark"></i></button></span>`}
         ${rm ? `<button class="rv-x" data-act="rvset" data-v="new" data-id="${x.id}" title="Remove from ${bname}" aria-label="Remove from ${bname}">✕</button>` : ""}</div>`).join("")}</div>`;
     }
@@ -503,7 +507,7 @@
       </div>
       <aside class="rv-side">
         <div class="rv-who"><span class="adm-mav lg" style="--h:${hue(r.name)}">${esc(initials(r.name))}</span><div class="nm"><b>${esc(r.name)}</b><small>${fmtDT(r.ts)}</small></div>${r.analysed ? ring(r.fit, 48) : ""}</div>
-        <div class="rv-meta">${r.phone ? `<a href="tel:${esc(r.phone)}">📞 ${esc(r.phone)}</a>` : `<span class="adm-dim">No phone yet</span>`}</div>
+        <div class="rv-meta">${bucketTag(r)}${r.phone ? `<a href="tel:${esc(r.phone)}">📞 ${esc(r.phone)}</a>` : `<span class="adm-dim">No phone yet</span>`}</div>
         <div class="rv-move"><span>Role</span>${["Product", "DCB & VAS Business"].map((x) => `<button class="${r.role === x ? "on" : ""} ${x === "Product" ? "" : "biz"}" data-act="rvrolemove" data-v="${esc(x)}" data-id="${r.id}">${r.role === x ? "✓ " : ""}${esc(x)}</button>`).join("")}</div>
         ${info}
         <div class="rv-ctrl">
